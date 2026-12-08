@@ -1,0 +1,100 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum StatusPesanan {
+  MENUNGGU
+  DIPROSES
+  SELESAI
+  DIBATALKAN
+  REFUND
+}
+
+enum MetodeBayar {
+  QRIS
+  TRANSFER_BANK
+  EWALLET
+}
+
+model Game {
+  id        Int           @id @default(autoincrement())
+  nama      String        @unique
+  slug      String        @unique
+  kode      String
+  deskripsi String?
+  aktif     Boolean       @default(true)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  produk    ProdukTopUp[]
+}
+
+model ProdukTopUp {
+  id            Int             @id @default(autoincrement())
+  gameId        Int
+  nama          String
+  harga         Int
+  stok          Int
+  aktif         Boolean         @default(true)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  game          Game            @relation(fields: [gameId], references: [id], onDelete: Restrict)
+  detailPesanan DetailPesanan[]
+
+  @@index([gameId])
+}
+
+model Pesanan {
+  id            Int             @id @default(autoincrement())
+  kodePesanan   String          @unique
+  namaPembeli   String
+  kontakPembeli String
+  metodeBayar   MetodeBayar
+  status        StatusPesanan   @default(MENUNGGU)
+  totalHarga    Int
+  catatan       String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  items         DetailPesanan[]
+  logs          LogPesanan[]
+
+  @@index([status, createdAt])
+}
+
+model DetailPesanan {
+  id          Int         @id @default(autoincrement())
+  pesananId   Int
+  produkId    Int
+  gameUserId  String
+  gameZoneId  String?
+  jumlah      Int
+  hargaSatuan Int
+  subtotal    Int
+  pesanan     Pesanan     @relation(fields: [pesananId], references: [id], onDelete: Cascade)
+  produk      ProdukTopUp @relation(fields: [produkId], references: [id], onDelete: Restrict)
+
+  @@unique([pesananId, produkId])
+}
+
+model LogPesanan {
+  id            Int            @id @default(autoincrement())
+  pesananId     Int
+  statusSebelum StatusPesanan?
+  statusSesudah StatusPesanan
+  aksi          String
+  keterangan    String
+  createdAt     DateTime       @default(now())
+  pesanan       Pesanan        @relation(fields: [pesananId], references: [id], onDelete: Cascade)
+
+  @@index([pesananId, createdAt])
+}
