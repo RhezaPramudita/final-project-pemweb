@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { AppError, errorHandler } from './lib/errors.js';
+import ordersRouter from './routes/orders.js';
 
 export function createApp() {
   const app = express();
@@ -11,6 +12,8 @@ export function createApp() {
   app.get('/api/health', (_req, res) => {
     res.json({ data: { status: 'ok' } });
   });
+
+    app.use('/api/orders', ordersRouter);
 
   // Route bisnis akan dipasang di sini (/api/orders, /api/games, /api/products, /api/options, /api/dashboard)
 
