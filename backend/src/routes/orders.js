@@ -5,6 +5,7 @@ import {
   transitionOrderStatus,
   deleteOrder,
 } from '../services/orderTransaction.js';
+import { listOrders, getOrderDetail } from '../services/orderQuery.js';
 
 const router = Router();
 
@@ -16,7 +17,21 @@ function parseOrderId(raw) {
   return id;
 }
 
-// Anggota 2 menambahkan GET / dan GET /:id di sini menggunakan services/orderQuery.js
+router.get(
+  '/',
+  asyncHandler(async (req, res) => {
+    const result = await listOrders(req.query);
+    res.json(result);
+  })
+);
+
+router.get(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const order = await getOrderDetail(req.params.id);
+    res.json({ data: order });
+  })
+);
 
 router.post(
   '/',
