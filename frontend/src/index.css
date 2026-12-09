@@ -1,0 +1,343 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Player 2 Free";
+  src: url("/fonts/Player2FreeRegular-6ROG1.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --font-display: "Player 2 Free", "IBM Plex Mono", ui-monospace, monospace;
+  --font-sans: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #ffffff;
+  --color-surface-subtle: #f4f4f5;
+  --color-ink: #111111;
+  --color-ink-secondary: #3f3f46;
+  --color-ink-muted: #52525b;
+  --color-ink-on-dark-muted: #a1a1aa;
+
+  --color-cyan-electric: #00ccff;
+  --color-cyan-link: #0369a1;
+  --color-violet-arcade: #a855f7;
+  --color-violet-ink: #7e22ce;
+  --color-gold-wait: #fbbf24;
+  --color-sky-process: #38bdf8;
+  --color-mint-done: #34d399;
+  --color-rose-refund: #fb7185;
+  --color-rose-ink: #9f1239;
+  --color-rose-tint: #fff1f2;
+  --color-cancel-grey: #d4d4d8;
+}
+
+:root {
+  color-scheme: light;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #ffffff;
+    color: #111111;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100dvh;
+    overflow-x: clip;
+    background-color: #ffffff;
+    color: #111111;
+  }
+
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #0369a1;
+    outline-offset: 2px;
+  }
+
+  .focus-on-dark:focus-visible {
+    outline: 2px solid #00ccff;
+    outline-offset: 2px;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: 0.02em;
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums-clean {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Poolsuite Retro Console Window Shells */
+.pool-window {
+  border: 2px solid #111111;
+  border-radius: 6px;
+  background-color: #ffffff;
+  box-shadow: 4px 4px 0 #111111;
+}
+
+.pool-window-dark {
+  border: 2px solid #111111;
+  border-radius: 6px;
+  background-color: #111111;
+  color: #ffffff;
+  box-shadow: 4px 4px 0 #00ccff;
+}
+
+.pool-window-sm {
+  border: 2px solid #111111;
+  border-radius: 6px;
+  background-color: #ffffff;
+  box-shadow: 3px 3px 0 #111111;
+}
+
+/* Poolsuite Tactile Push-Down Controls */
+.tactile-btn {
+  border: 2px solid #111111;
+  border-radius: 4px;
+  box-shadow: 2px 2px 0 #111111;
+  transition:
+    transform 130ms var(--ease-out),
+    box-shadow 130ms var(--ease-out),
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.tactile-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 #111111;
+}
+
+.tactile-btn-cyan {
+  border: 2px solid #111111;
+  border-radius: 4px;
+  background-color: #111111;
+  color: #00ccff;
+  box-shadow: 3px 3px 0 #00ccff;
+  transition:
+    transform 130ms var(--ease-out),
+    box-shadow 130ms var(--ease-out),
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.tactile-btn-cyan:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #00ccff;
+}
+
+.tactile-btn-danger {
+  border: 2px solid #9f1239;
+  border-radius: 4px;
+  background-color: #ffffff;
+  color: #9f1239;
+  box-shadow: 2px 2px 0 #9f1239;
+  transition:
+    transform 130ms var(--ease-out),
+    box-shadow 130ms var(--ease-out),
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.tactile-btn-danger:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 #9f1239;
+}
+
+/* ToyFight Tilted Stickers & Cards */
+.toy-sticker {
+  transition:
+    transform 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
+}
+
+.toy-cartridge {
+  transition:
+    transform 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
+}
+
+/* Dario Circular Hardware Controls */
+.dario-circle {
+  border-radius: 9999px;
+  transition:
+    transform 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out),
+    background-color 150ms ease;
+}
+
+.dario-circle:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+/* 2. Rolling Text Hover (GPU compositor translateY, zero layout shift) */
+.rolling-text-wrap {
+  position: relative;
+  display: inline-grid;
+  overflow: hidden;
+  vertical-align: top;
+}
+
+.rolling-text-primary,
+.rolling-text-clone {
+  grid-area: 1 / 1;
+  display: inline-block;
+  transition: transform 240ms var(--ease-out);
+}
+
+.rolling-text-clone {
+  transform: translateY(108%);
+}
+
+/* 3. Hover Highlight & Dimming for item lists (zero JS re-renders) */
+.hover-dim-item {
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out),
+    background-color 140ms ease;
+}
+
+/* 4. Card Zoom on project / cartridge / voucher cards (composite-only transform) */
+.card-zoom {
+  transition:
+    transform 220ms var(--ease-out),
+    box-shadow 220ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tactile-btn:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 3px 0 #111111;
+  }
+
+  .tactile-btn-cyan:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 #00ccff;
+  }
+
+  .tactile-btn-danger:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+    background-color: #fff1f2;
+    box-shadow: 3px 3px 0 #9f1239;
+  }
+
+  .toy-cartridge:hover {
+    transform: translate(-1px, -2px);
+    box-shadow: 5px 6px 0 #111111;
+  }
+
+  .card-zoom:hover {
+    transform: scale(1.024) translateY(-2px);
+    box-shadow: 6px 7px 0 #111111;
+  }
+
+  .card-zoom:hover .toy-sticker-spin,
+  .group:hover .toy-sticker-spin,
+  .toy-sticker-interactive:hover {
+    transform: rotate(0deg) scale(1.08);
+  }
+
+  .dario-circle:hover:not(:disabled) {
+    transform: scale(1.05);
+  }
+
+  .rolling-link:hover .rolling-text-primary,
+  .rolling-link:focus-visible .rolling-text-primary,
+  .group:hover .rolling-text-primary {
+    transform: translateY(-108%);
+  }
+
+  .rolling-link:hover .rolling-text-clone,
+  .rolling-link:focus-visible .rolling-text-clone,
+  .group:hover .rolling-text-clone {
+    transform: translateY(0%);
+  }
+
+  .hover-dim-list:has(.hover-dim-item:hover) .hover-dim-item:not(:hover) {
+    opacity: 0.45;
+  }
+
+  .hover-dim-list .hover-dim-item:hover {
+    opacity: 1;
+  }
+}
+
+/* Crisp hardware scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f4f4f5;
+  border-left: 1px solid #d4d4d8;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #111111;
+  border: 2px solid #f4f4f5;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #0369a1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .tactile-btn,
+  .tactile-btn-cyan,
+  .tactile-btn-danger,
+  .toy-sticker,
+  .toy-cartridge,
+  .card-zoom,
+  .dario-circle,
+  .rolling-text-primary,
+  .rolling-text-clone,
+  .hover-dim-item {
+    transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease !important;
+  }
+
+  .rolling-text-clone {
+    display: none !important;
+  }
+
+  .tactile-btn:hover,
+  .tactile-btn:active,
+  .tactile-btn-cyan:hover,
+  .tactile-btn-cyan:active,
+  .tactile-btn-danger:hover,
+  .tactile-btn-danger:active,
+  .toy-cartridge:hover,
+  .card-zoom:hover,
+  .card-zoom:hover .toy-sticker-spin,
+  .group:hover .toy-sticker-spin,
+  .toy-sticker-interactive:hover,
+  .rolling-link:hover .rolling-text-primary,
+  .group:hover .rolling-text-primary,
+  .dario-circle:hover,
+  .dario-circle:active {
+    transform: none !important;
+  }
+}
