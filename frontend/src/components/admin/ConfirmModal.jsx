@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import PoolWindow from '../PoolWindow.jsx';
-import TactileButton from '../TactileButton.jsx';
+import { PoolWindow, TactileButton } from '../ui.jsx';
 
 export default function ConfirmModal({
   open,
@@ -35,7 +34,7 @@ export default function ConfirmModal({
 
   const confirmVariant =
     tone === 'danger' ? 'danger' : tone === 'cyan' || tone === 'lime' ? 'primary' : 'dark';
-  const chromeTone = tone === 'danger' ? 'gold' : 'cyan';
+  const chromeTone = tone === 'danger' ? 'blue' : 'cyan';
 
   return (
     <AnimatePresence>

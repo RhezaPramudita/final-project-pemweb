@@ -1,24 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { api } from '../lib/api.js';
 import {
+  api,
   STATUS_CONFIG,
   formatRupiah,
   formatNumber,
   formatCompactDateTime,
   formatPaymentMethod,
-} from '../lib/format.js';
-import PoolWindow from '../components/PoolWindow.jsx';
-import PoolSelect from '../components/PoolSelect.jsx';
-import GameLogo from '../components/GameLogo.jsx';
-import StatusBadge from '../components/StatusBadge.jsx';
-import TactileButton from '../components/TactileButton.jsx';
-import ErrorAlert from '../components/ErrorAlert.jsx';
-import LoadingState from '../components/LoadingState.jsx';
-import EmptyState from '../components/EmptyState.jsx';
+} from '../lib/core.js';
+import {
+  PoolWindow,
+  PoolSelect,
+  GameLogo,
+  StatusBadge,
+  TactileButton,
+  ErrorAlert,
+  LoadingState,
+  EmptyState,
+  RollingText,
+  ScrollReveal,
+} from '../components/ui.jsx';
 import ConfirmModal from '../components/admin/ConfirmModal.jsx';
-import { RollingText, ScrollReveal } from '../components/InteractionPrimitives.jsx';
 import { ToyStamp } from '../components/admin/DarioDecor.jsx';
 
 const SORT_OPTIONS = [
@@ -29,7 +32,7 @@ const SORT_OPTIONS = [
 
 const LIMIT_OPTIONS = [5, 10, 20, 50];
 
-const STATUS_TAB_ORDER = ['', 'MENUNGGU', 'DIPROSES', 'SELESAI', 'DIBATALKAN', 'REFUND'];
+const STATUS_TAB_ORDER = ['', 'MENUNGGU', 'SELESAI', 'DIBATALKAN'];
 
 function parsePositiveInt(value, fallback) {
   const n = Number(value);
@@ -106,9 +109,15 @@ export default function AdminOrdersPage() {
         search: debouncedSearch,
         gameId: gameFilter,
       });
-      const counts = {};
+      const counts = { MENUNGGU: 0, SELESAI: 0, DIBATALKAN: 0 };
       for (const row of res.data?.byStatus || []) {
-        counts[row.status] = row.jumlahPesanan;
+        const key =
+          row.status === 'SELESAI'
+            ? 'SELESAI'
+            : row.status === 'DIBATALKAN' || row.status === 'REFUND'
+              ? 'DIBATALKAN'
+              : 'MENUNGGU';
+        counts[key] += Number(row.jumlahPesanan || 0);
       }
       setStatusCounts(counts);
       setAllCount(res.data?.totals?.totalPesanan ?? 0);
@@ -249,7 +258,7 @@ export default function AdminOrdersPage() {
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="mb-5 flex items-center justify-between gap-3 rounded-[6px] border-2 border-[#111111] bg-[#34D399] px-4 py-3 text-sm font-bold text-[#111111] shadow-[3px_3px_0_#111111]"
+            className="mb-5 flex items-center justify-between gap-3 rounded-[6px] border-2 border-[#111111] bg-[#00CCFF] px-4 py-3 text-sm font-bold text-[#111111] shadow-[3px_3px_0_#111111]"
           >
             <span>{toast}</span>
             <button
@@ -271,9 +280,6 @@ export default function AdminOrdersPage() {
           <h1 className="font-display text-3xl leading-none text-[#111111] uppercase sm:text-5xl">
             DAFTAR PESANAN
           </h1>
-          <p className="mt-2 text-sm text-[#3F3F46]">
-            Triase antrean transaksi top-up, verifikasi stok sebelum proses, dan lacak status pesanan.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -305,8 +311,9 @@ export default function AdminOrdersPage() {
       {/* Main Poolsuite Gold Window */}
       <ScrollReveal index={1}>
       <PoolWindow
-        title={`ANTREAN TRANSAKSI TOP-UP · ${formatNumber(meta.totalItems)} PESANAN`}
-        tone="gold"
+        title={`DAFTAR PESANAN · ${formatNumber(meta.totalItems)}`}
+        tone="gradient"
+        showDot={false}
         rightSlot={
           <span className="font-mono-tabular text-[11px] font-bold text-[#111111]">
             HAL {meta.page} / {Math.max(meta.totalPages, 1)}
@@ -314,11 +321,11 @@ export default function AdminOrdersPage() {
         }
         bodyClassName="bg-white"
       >
-        {/* 6-Cell Flat Status Tabs */}
+        {/* 4-Cell Flat Status Tabs */}
         <div
           role="tablist"
           aria-label="Filter status pesanan"
-          className="grid grid-cols-2 border-b-2 border-[#111111] sm:grid-cols-3 lg:grid-cols-6"
+          className="grid grid-cols-2 border-b-2 border-[#111111] sm:grid-cols-4"
         >
           {STATUS_TAB_ORDER.map((val, idx) => {
             const active = statusFilter === val;
@@ -449,7 +456,7 @@ export default function AdminOrdersPage() {
                 />
 
                 {hasActiveFilters && (
-                  <TactileButton variant="gold" size="md" onClick={resetAll}>
+                  <TactileButton variant="secondary" size="md" onClick={resetAll}>
                     Reset
                   </TactileButton>
                 )}
@@ -466,14 +473,9 @@ export default function AdminOrdersPage() {
         ) : orders.length === 0 ? (
           <div className="p-5">
             <EmptyState
-              chromeTitle="HASIL FILTER · 0 BARIS"
-              title="Tidak ada pesanan cocok dengan filter"
-              description={
-                hasActiveFilters
-                  ? 'Filter status dan kata kunci saat ini menghasilkan 0 baris dari PostgreSQL. Reset filter untuk menampilkan seluruh pesanan.'
-                  : 'Belum ada pesanan masuk. Buat pesanan pertama melalui halaman Etalase Toko.'
-              }
-              actionLabel={hasActiveFilters ? 'Reset Semua Filter' : undefined}
+              chromeTitle="0 PESANAN"
+              title="Tidak ada pesanan ditemukan"
+              actionLabel={hasActiveFilters ? 'Reset Filter' : undefined}
               onAction={hasActiveFilters ? resetAll : undefined}
             />
           </div>
@@ -601,7 +603,7 @@ export default function AdminOrdersPage() {
                               </TactileButton>
                             ) : (
                               <span
-                                title={`Status ${order.status} terkunci untuk menjaga konsistensi stok & log`}
+                                title="Pesanan selesai terkunci"
                                 className="font-mono-tabular min-w-[60px] text-center text-xs font-medium text-[#71717A]"
                               >
                                 Terkunci

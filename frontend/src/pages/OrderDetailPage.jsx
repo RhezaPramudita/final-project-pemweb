@@ -1,503 +1,404 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { api } from '../lib/api.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Check, CheckCircle2, ChevronDown, Clock, Copy, ShoppingBag, Wallet } from 'lucide-react';
 import {
-  ACTION_CONFIG,
-  STATUS_CONFIG,
-  formatRupiah,
-  formatDateTime,
-  formatPaymentMethod,
-} from '../lib/format.js';
-import PoolWindow from '../components/PoolWindow.jsx';
-import GameLogo from '../components/GameLogo.jsx';
-import StatusBadge from '../components/StatusBadge.jsx';
-import TactileButton from '../components/TactileButton.jsx';
-import ErrorAlert from '../components/ErrorAlert.jsx';
-import LoadingState from '../components/LoadingState.jsx';
+  api, ACTION_CONFIG, STATUS_CONFIG, MERCHANT_QRIS_INFO,
+  formatDateTime, formatPaymentMethod, formatRupiah, getGameVisualMeta, useFeedback,
+} from '../lib/core.js';
+import { BuyerNavbar, BuyerFooter, QrisPaymentCard, CelebrationModal } from '../components/Shell.jsx';
+import {
+  PoolWindow, GameLogo, StatusBadge, TactileButton, ErrorAlert, LoadingState, ToastBanner,
+  HeroTilt3D, RollingText, ScrollReveal,
+} from '../components/ui.jsx';
 import ConfirmModal from '../components/admin/ConfirmModal.jsx';
-import { HeroTilt3D, RollingText, ScrollReveal } from '../components/InteractionPrimitives.jsx';
-
-const STATE_MACHINE_GUIDE = {
-  MENUNGGU:
-    'PROSES -> DIPROSES (potong stok atomik) atau BATALKAN -> DIBATALKAN (tanpa ubah stok).',
-  DIPROSES:
-    'SELESAI -> SELESAI (kunci omzet) atau REFUND -> REFUND (pulihkan stok secara atomik).',
-  SELESAI: 'Status final terkunci. Omzet telah tercatat di rekap PostgreSQL.',
-  DIBATALKAN: 'Status final terkunci. Pesanan ini masih dapat dihapus dari daftar antrean.',
-  REFUND: 'Status final terkunci. Stok seluruh item telah dipulihkan secara atomik.',
-};
 
 export default function OrderDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const [searchParams] = useSearchParams();
+  const isBuyer = searchParams.get('mode') === 'buyer';
 
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [toast, setToast] = useState(null);
+  const { toast, setToast, copiedKey: copied, copy: copyText } = useFeedback(
+    state?.justCreated ? 'Pesanan berhasil dibuat! Silakan selesaikan pembayaran.' : null
+  );
+  const [detailsOpen, setDetailsOpen] = useState(true);
+  const [remainingSec, setRemainingSec] = useState(null);
+  const [successOpen, setSuccessOpen] = useState(false);
 
   const [pendingAction, setPendingAction] = useState(null);
   const [actionNote, setActionNote] = useState('');
-  const [submittingAction, setSubmittingAction] = useState(false);
-
+  const [submitting, setSubmitting] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const fetchOrder = useCallback(async () => {
-    setLoading(true);
+  const seqRef = useRef(0);
+  const prevStatusRef = useRef(null);
+
+  const fetchOrder = useCallback(async ({ silent = false, signal } = {}) => {
+    const seq = ++seqRef.current;
+    if (!silent) setLoading(true);
     try {
-      const res = await api.getOrderDetail(id);
+      const res = await api.getOrderDetail(id, signal);
+      if (seq !== seqRef.current) return;
       setOrder(res.data);
-      setError(null);
+      if (!silent) setError(null);
     } catch (err) {
-      setError(err);
+      if (err.name !== 'AbortError' && seq === seqRef.current && !silent) setError(err);
     } finally {
-      setLoading(false);
+      if (seq === seqRef.current && !silent) setLoading(false);
     }
   }, [id]);
 
-  useEffect(() => {
-    fetchOrder();
-  }, [fetchOrder]);
+  useEffect(() => { const c = new AbortController(); fetchOrder({ signal: c.signal }); return () => c.abort(); }, [fetchOrder]);
 
   useEffect(() => {
-    if (!toast) return undefined;
-    const t = window.setTimeout(() => setToast(null), 4000);
-    return () => window.clearTimeout(t);
-  }, [toast]);
+    if (!order || !['MENUNGGU', 'DIPROSES'].includes(order.status)) return undefined;
+    const onFocus = () => fetchOrder({ silent: true });
+    window.addEventListener('focus', onFocus);
+    const poll = window.setInterval(() => fetchOrder({ silent: true }), 3000);
+    return () => { window.removeEventListener('focus', onFocus); window.clearInterval(poll); };
+  }, [order, fetchOrder]);
 
-  const handleConfirmTransition = async () => {
+  useEffect(() => {
+    if (!order?.status) return;
+    if (isBuyer && ['MENUNGGU', 'DIPROSES'].includes(prevStatusRef.current) && order.status === 'SELESAI') {
+      setSuccessOpen(true);
+    }
+    prevStatusRef.current = order.status;
+  }, [order?.status, isBuyer]);
+
+  useEffect(() => {
+    if (!order?.createdAt || !['MENUNGGU', 'DIPROSES'].includes(order.status)) { setRemainingSec(null); return undefined; }
+    const deadline = new Date(order.createdAt).getTime() + 3 * 3600 * 1000;
+    const tick = () => setRemainingSec(Math.max(0, Math.floor((deadline - Date.now()) / 1000)));
+    tick();
+    const t = window.setInterval(tick, 1000);
+    return () => window.clearInterval(t);
+  }, [order?.createdAt, order?.status]);
+
+  const totalUnits = useMemo(() => (order?.items || []).reduce((s, i) => s + Number(i.jumlah || 0), 0), [order]);
+  const countdown = useMemo(() => {
+    if (remainingSec === null) return null;
+    return `${Math.floor(remainingSec / 3600)} Jam ${Math.floor((remainingSec % 3600) / 60)} Menit ${remainingSec % 60} Detik`;
+  }, [remainingSec]);
+
+  const handleTransition = async () => {
     if (!pendingAction || !order) return;
-    setSubmittingAction(true);
-    setError(null);
+    setSubmitting(true);
     try {
-      const res = await api.transitionOrderStatus(order.id, {
-        action: pendingAction,
-        keterangan: actionNote.trim() || undefined,
-      });
+      let res;
+      if (pendingAction === 'PROSES') {
+        await api.transitionOrderStatus(order.id, { action: 'PROSES', keterangan: actionNote.trim() || undefined });
+        res = await api.transitionOrderStatus(order.id, { action: 'SELESAI', keterangan: actionNote.trim() || undefined });
+      } else {
+        res = await api.transitionOrderStatus(order.id, { action: pendingAction, keterangan: actionNote.trim() || undefined });
+      }
       setOrder(res.data);
-      setToast(`Status pesanan berhasil diubah menjadi ${res.data.status}.`);
+      setToast(`Status diubah menjadi ${STATUS_CONFIG[res.data.status]?.titleCase || res.data.status}.`);
       setPendingAction(null);
       setActionNote('');
     } catch (err) {
       setError(err);
       setPendingAction(null);
+      fetchOrder({ silent: true });
     } finally {
-      setSubmittingAction(false);
+      setSubmitting(false);
     }
   };
 
-  const handleConfirmDelete = async () => {
-    if (!order) return;
+  const handleDelete = async () => {
     setDeleting(true);
-    setError(null);
-    try {
-      await api.deleteOrder(order.id);
-      navigate('/admin/orders', { replace: true });
-    } catch (err) {
-      setError(err);
-      setDeleteOpen(false);
-    } finally {
-      setDeleting(false);
-    }
+    try { await api.deleteOrder(order.id); navigate('/admin/orders', { replace: true }); }
+    catch (err) { setError(err); setDeleteOpen(false); }
+    finally { setDeleting(false); }
   };
 
-  const totalUnits = useMemo(
-    () => (order?.items || []).reduce((sum, item) => sum + Number(item.jumlah || 0), 0),
-    [order]
-  );
+  const wrap = (body) => isBuyer ? (
+    <div className="madt-hero-canvas flex min-h-dvh flex-col text-[#111111]">
+      <BuyerNavbar activeTab="track" /><div className="flex-1">{body}</div><BuyerFooter />
+    </div>
+  ) : body;
 
-  if (loading && !order) {
-    return (
-      <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8">
-        <LoadingState label="MEMUAT DETAIL TIKET PESANAN & LOG..." />
+  if (loading && !order) return wrap(<div className="mx-auto max-w-[1440px] px-4 py-8"><LoadingState label="MEMUAT DETAIL PESANAN..." /></div>);
+  if (!order && error) return wrap(<div className="mx-auto max-w-[1440px] space-y-4 px-4 py-8"><Link to="/" className="font-mono-tabular text-xs font-bold text-[#0369A1] hover:underline">&lt;- Kembali</Link><ErrorAlert error={error} onRetry={() => fetchOrder()} /></div>);
+  if (!order) return wrap(<div className="mx-auto max-w-[1440px] px-4 py-8"><LoadingState label="MEMUAT DETAIL PESANAN..." /></div>);
+
+  const isWaiting = ['MENUNGGU', 'DIPROSES'].includes(order.status);
+  const isDone = order.status === 'SELESAI';
+  const isCancelled = order.status === 'DIBATALKAN' || order.status === 'REFUND';
+  const firstItem = (order.items || [])[0] || null;
+  const firstMeta = getGameVisualMeta(firstItem?.produk?.game);
+
+  if (isBuyer) {
+    const steps = [
+      { title: 'Transaksi Dibuat', desc: 'Transaksi berhasil dibuat', state: 'done', icon: Check },
+      { title: 'Pembayaran', desc: isWaiting ? 'Silakan lakukan pembayaran QRIS' : isDone ? 'Pembayaran terverifikasi' : 'Pembayaran dibatalkan', state: isWaiting ? 'active' : isDone ? 'done' : 'cancel', icon: Wallet },
+      { title: isCancelled ? 'Dibatalkan' : 'Transaksi Selesai', desc: isDone ? 'Top-up selesai dikirim' : isCancelled ? 'Pesanan dibatalkan' : 'Menunggu pembayaran', state: isDone ? 'done' : isCancelled ? 'cancel' : 'idle', icon: CheckCircle2 },
+    ];
+    const waText = encodeURIComponent(`Halo Admin MADTPEDIA, saya sudah bayar QRIS untuk invoice ${order.kodePesanan} (${formatRupiah(order.totalHarga)}).`);
+
+    return wrap(
+      <div className="mx-auto max-w-[1200px] px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <Link to="/" className="rolling-link font-mono-tabular text-xs font-bold text-[#0369A1] hover:underline"><RollingText>&lt;- Kembali ke Etalase</RollingText></Link>
+          <div className="flex gap-2">
+            <TactileButton variant="secondary" size="sm" onClick={() => copyText('code', order.kodePesanan, 'Nomor invoice')}>{copied === 'code' ? 'Tersalin' : 'Salin Invoice'}</TactileButton>
+            <TactileButton variant="secondary" size="sm" disabled={loading} onClick={() => fetchOrder()}>{loading ? 'Memuat...' : 'Cek Status'}</TactileButton>
+          </div>
+        </div>
+
+        <ToastBanner message={toast} onDismiss={() => setToast(null)} />
+
+        <div className="overflow-hidden rounded-[22px] border-2 border-[#111111] bg-white shadow-[6px_6px_0_#0369A1]">
+          <div className="border-b-2 border-[#111111] bg-[#F7FAFF] px-5 py-6 sm:px-8">
+            <p className="text-xs font-extrabold tracking-[0.06em] text-[#0369A1] uppercase">Progress Transaksi</p>
+            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {steps.map(({ title, desc, state: st, icon: Icon }) => (
+                <div key={title} className="flex items-start gap-3.5 sm:flex-col sm:items-center sm:text-center">
+                  <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 ${
+                    st === 'done' ? 'border-[#111111] bg-[#00CCFF] text-[#111111] shadow-[2px_2px_0_#111111]'
+                      : st === 'active' || st === 'cancel' ? 'border-[#111111] bg-[#0369A1] text-white shadow-[2px_2px_0_#00CCFF]'
+                        : 'border-[#D4D4D8] bg-white text-[#71717A]'
+                  }`}>
+                    {st === 'done' ? <Check className="h-5 w-5" strokeWidth={3} /> : <Icon className="h-5 w-5" />}
+                  </div>
+                  <div>
+                    <p className={`text-sm font-extrabold ${st === 'done' || st === 'active' ? 'text-[#0369A1]' : 'text-[#52525B]'}`}>{title}</p>
+                    <p className="mt-0.5 text-xs text-[#52525B]">{desc}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-7 bg-white p-5 sm:p-8 lg:grid-cols-12">
+            <div className="space-y-4 lg:col-span-5">
+              {isWaiting && countdown && (
+                <div className="inline-flex items-center gap-2 rounded-[10px] border-2 border-[#111111] bg-[#0369A1] px-4 py-2 text-xs font-extrabold text-white shadow-[2px_2px_0_#00CCFF]">
+                  <Clock className="h-4 w-4 text-[#00CCFF]" /><span className="font-mono-tabular">{countdown}</span>
+                </div>
+              )}
+
+              <div className="rounded-[16px] border-2 border-[#E4E4E7] bg-[#F7FAFF] p-4">
+                <div className="flex items-start gap-4">
+                  <img src={firstMeta.cardArt} alt="" className="h-24 w-20 shrink-0 rounded-[12px] border-2 border-[#111111] object-cover" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-extrabold text-[#0369A1] uppercase">Informasi Akun</p>
+                    <p className="mt-1 truncate text-sm font-extrabold">{firstItem?.produk?.game?.nama || 'MADTPEDIA'}</p>
+                    <p className="truncate text-xs font-bold text-[#0369A1]">{firstItem?.produk?.nama}</p>
+                    <dl className="mt-2 space-y-1 text-xs">
+                      <div className="flex justify-between gap-2"><dt className="text-[#52525B]">Pembeli</dt><dd className="truncate font-bold">{order.namaPembeli}</dd></div>
+                      {firstItem?.gameUserId && <div className="flex justify-between gap-2"><dt className="text-[#52525B]">ID</dt><dd className="font-mono-tabular font-bold">{firstItem.gameUserId}</dd></div>}
+                      {firstItem?.gameZoneId && <div className="flex justify-between gap-2"><dt className="text-[#52525B]">Server</dt><dd className="font-mono-tabular font-bold">{firstItem.gameZoneId}</dd></div>}
+                    </dl>
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-hidden rounded-[14px] border-2 border-[#E4E4E7] bg-white">
+                <button type="button" onClick={() => setDetailsOpen((v) => !v)} className="flex w-full items-center justify-between border-b border-[#E4E4E7] bg-[#F7FAFF] px-4 py-3 text-xs font-extrabold">
+                  <span>Rincian Pembayaran</span>
+                  <ChevronDown className={`h-4 w-4 text-[#0369A1] transition-transform ${detailsOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {detailsOpen && (
+                  <div className="space-y-2.5 p-4 text-xs">
+                    {(order.items || []).map((item) => (
+                      <div key={item.id} className="flex justify-between gap-3 border-b border-[#E4E4E7] pb-2 last:border-b-0 last:pb-0">
+                        <div><p className="font-bold">{item.produk?.nama}</p><p className="font-mono-tabular text-[11px] text-[#52525B]">{item.jumlah}x @ {formatRupiah(item.hargaSatuan)}</p></div>
+                        <span className="font-mono-tabular font-bold">{formatRupiah(item.subtotal)}</span>
+                      </div>
+                    ))}
+                    <div className="flex justify-between border-t border-[#E4E4E7] pt-2 text-[#52525B]"><span>Biaya Admin</span><span className="font-mono-tabular font-bold text-[#0369A1]">Rp 0</span></div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between rounded-[14px] border-2 border-[#0369A1] bg-[#F0FBFF] px-4 py-3.5">
+                <span className="text-sm font-extrabold">Total Pembayaran</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono-tabular text-lg font-extrabold text-[#0369A1]">{formatRupiah(order.totalHarga)}</span>
+                  <button type="button" onClick={() => copyText('amt', order.totalHarga, 'Nominal')} aria-label="Salin nominal" className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border-2 border-[#0369A1] bg-white text-[#0369A1] hover:bg-[#0369A1] hover:text-white">
+                    {copied === 'amt' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-[16px] border-2 border-[#E4E4E7] bg-white p-5 sm:p-6 lg:col-span-7">
+              <p className="text-xs font-bold text-[#52525B]">Metode Pembayaran</p>
+              <p className="mt-0.5 text-base font-extrabold">{order.metodeBayar === 'QRIS' ? `QRIS (All Payment · ${MERCHANT_QRIS_INFO.name})` : formatPaymentMethod(order.metodeBayar)}</p>
+
+              <dl className="mt-4 space-y-2.5 border-y-2 border-[#E4E4E7] py-4 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-[#52525B]">Nomor Invoice</dt>
+                  <dd className="flex items-center gap-2">
+                    <span className="font-mono-tabular font-extrabold">{order.kodePesanan}</span>
+                    <button type="button" onClick={() => copyText('code', order.kodePesanan, 'Nomor invoice')} className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-[#D4D4D8] bg-[#F7FAFF] text-[#0369A1]">
+                      {copied === 'code' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    </button>
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between"><dt className="text-[#52525B]">Status Pembayaran</dt><dd><StatusBadge status={order.status} size="sm" /></dd></div>
+                <div className="flex items-center justify-between"><dt className="text-[#52525B]">Penerima QRIS</dt><dd className="font-mono-tabular font-bold text-[#0369A1]">{MERCHANT_QRIS_INFO.name} · {MERCHANT_QRIS_INFO.nmid}</dd></div>
+                <div className="flex items-center justify-between"><dt className="text-[#52525B]">Waktu Transaksi</dt><dd className="font-mono-tabular text-[#3F3F46]">{formatDateTime(order.createdAt)}</dd></div>
+              </dl>
+
+              {isWaiting ? (
+                <QrisPaymentCard order={order} waHref={`https://wa.me/?text=${waText}`} onRefreshStatus={() => fetchOrder()} onToast={setToast} />
+              ) : isDone ? (
+                <div className="mt-6 rounded-[14px] border-2 border-[#0369A1] bg-[#F0FBFF] p-6 text-center">
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#111111] bg-[#00CCFF] shadow-[2px_2px_0_#111111]"><Check className="h-8 w-8" strokeWidth={3} /></div>
+                  <h2 className="mt-3 text-lg font-extrabold">Pembayaran Diterima &amp; Selesai!</h2>
+                  <p className="mt-1 text-xs text-[#52525B]">Pesanan {order.kodePesanan} sudah selesai diproses ke akun tujuanmu.</p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+                    <button type="button" onClick={() => setSuccessOpen(true)} className="min-h-[42px] rounded-[10px] border-2 border-[#0369A1] bg-white px-4 text-xs font-extrabold text-[#0369A1] hover:bg-[#0369A1] hover:text-white">Lihat Pop-Up Bukti</button>
+                    <Link to="/" className="inline-flex min-h-[42px] items-center gap-2 rounded-[10px] border-2 border-[#111111] bg-[#00CCFF] px-5 text-xs font-extrabold shadow-[2px_2px_0_#111111] hover:bg-[#7DD3FC]">
+                      <ShoppingBag className="h-4 w-4" /><span>Pesan Lagi</span>
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-6 rounded-[14px] border-2 border-[#0369A1] bg-[#F7FAFF] p-6 text-center">
+                  <h2 className="text-lg font-extrabold">Pesanan Dibatalkan</h2>
+                  <Link to="/" className="mt-4 inline-flex min-h-[42px] items-center rounded-[10px] border-2 border-[#111111] bg-[#00CCFF] px-5 text-xs font-extrabold">Kembali ke Etalase</Link>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Shared Payment Success Pop-Up */}
+        <CelebrationModal
+          open={successOpen}
+          badge="TRANSAKSI SELESAI"
+          title="Pembayaran Berhasil!"
+          subtitle="Pembayaran telah diterima dan pesanan top-up selesai diproses ke akun tujuanmu."
+          rows={[
+            { label: 'Nomor Invoice', value: order.kodePesanan, mono: true },
+            { label: 'Pembeli', value: order.namaPembeli },
+            { label: 'Produk', value: `${firstItem?.produk?.game?.nama || 'Game'} · ${firstItem?.produk?.nama || ''}` },
+            firstItem?.gameUserId && { label: 'Akun Tujuan', value: `${firstItem.gameUserId}${firstItem.gameZoneId ? ` (${firstItem.gameZoneId})` : ''}`, mono: true },
+            { label: 'Pembayaran', value: order.metodeBayar === 'QRIS' ? `QRIS · ${MERCHANT_QRIS_INFO.name}` : formatPaymentMethod(order.metodeBayar), accent: true },
+            { label: 'Waktu', value: formatDateTime(order.updatedAt || order.createdAt), mono: true },
+          ]}
+          totalLabel="Total Dibayar"
+          totalValue={formatRupiah(order.totalHarga)}
+          primaryLabel="Pesan Lagi"
+          onPrimary={() => { setSuccessOpen(false); navigate('/'); }}
+          secondaryLabel="Lihat Invoice"
+          onClose={() => setSuccessOpen(false)}
+        />
       </div>
     );
   }
 
-  if (!order && error) {
-    return (
-      <div className="mx-auto max-w-[1440px] space-y-4 px-4 py-8 sm:px-6 lg:px-8">
-        <Link
-          to="/admin/orders"
-          className="font-mono-tabular inline-flex items-center gap-1.5 text-xs font-bold text-[#0369A1] hover:underline"
-        >
-          &lt;- Kembali ke Daftar Pesanan
-        </Link>
-        <ErrorAlert error={error} onRetry={fetchOrder} />
-      </div>
-    );
-  }
-
-  const allowedActions = order?.allowedActions || [];
-  const canDelete = ['MENUNGGU', 'DIBATALKAN'].includes(order?.status);
-  const actionMeta = pendingAction ? ACTION_CONFIG[pendingAction] : null;
+  // ADMIN ORDER DETAIL VIEW
+  const allowedActions = order.allowedActions || [];
+  const canDelete = ['MENUNGGU', 'DIBATALKAN'].includes(order.status);
+  const actMeta = pendingAction ? ACTION_CONFIG[pendingAction] : null;
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
-      {/* Top Breadcrumb Bar */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <Link
-          to="/admin/orders"
-          className="rolling-link font-mono-tabular inline-flex items-center gap-1.5 text-xs font-bold text-[#0369A1] hover:underline"
-        >
-          <RollingText>&lt;- Kembali ke Daftar Pesanan</RollingText>
-        </Link>
-        <TactileButton variant="secondary" size="sm" disabled={loading} onClick={fetchOrder}>
-          {loading ? 'Memuat...' : 'Muat Ulang'}
-        </TactileButton>
+        <Link to="/admin/orders" className="rolling-link font-mono-tabular text-xs font-bold text-[#0369A1] hover:underline"><RollingText>&lt;- Daftar Pesanan</RollingText></Link>
+        <div className="flex gap-2">
+          <TactileButton variant="secondary" size="sm" onClick={() => copyText('code', order.kodePesanan, 'Kode pesanan')}>{copied === 'code' ? 'Tersalin' : 'Salin Kode'}</TactileButton>
+          <TactileButton variant="secondary" size="sm" disabled={loading} onClick={() => fetchOrder()}>{loading ? 'Memuat...' : 'Muat Ulang'}</TactileButton>
+        </div>
       </div>
 
-      {/* Toast */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            role="status"
-            aria-live="polite"
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            className="mb-5 flex items-center justify-between gap-3 rounded-[6px] border-2 border-[#111111] bg-[#34D399] px-4 py-3 text-sm font-bold text-[#111111] shadow-[3px_3px_0_#111111]"
-          >
-            <span>{toast}</span>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              aria-label="Tutup notifikasi"
-              className="font-mono-tabular flex h-7 w-7 shrink-0 items-center justify-center rounded-[3px] border-2 border-[#111111] bg-white text-xs font-extrabold hover:bg-[#111111] hover:text-white"
-            >
-              X
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <ToastBanner message={toast} onDismiss={() => setToast(null)} />
 
-      {/* Dark Ticket Console Window with 3D Cursor Tilt */}
       <ScrollReveal index={0}>
-      <HeroTilt3D maxTilt={2.6}>
-      <PoolWindow
-        title={`TIKET PESANAN · ${order.kodePesanan}`}
-        tone="cyan"
-        shadow="cyan"
-        darkBody
-        showDot={false}
-        rightSlot={
-          <span className="font-mono-tabular text-[11px] font-bold text-[#111111] uppercase">
-            {formatPaymentMethod(order.metodeBayar)} · {totalUnits} UNIT
-          </span>
-        }
-        bodyClassName="bg-[#111111]"
-      >
-        {/* Top Dark Ticket Header */}
-        <div className="flex flex-col justify-between gap-6 p-5 sm:p-7 lg:flex-row lg:items-center">
-          <div>
-            <div className="flex flex-wrap items-center gap-3.5">
-              <h1 className="font-display text-2xl leading-none text-white sm:text-4xl">
-                {order.kodePesanan}
-              </h1>
-              <StatusBadge status={order.status} size="md" tilted />
-            </div>
-            <p className="font-mono-tabular mt-2.5 text-xs text-[#A1A1AA]">
-              Dibuat {formatDateTime(order.createdAt)} · {(order.items || []).length} produk (
-              {totalUnits} unit total)
-            </p>
-          </div>
-
-          <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center lg:justify-end">
-            <div className="sm:text-right">
-              <p className="font-mono-tabular text-[10px] font-bold tracking-[0.08em] text-[#A1A1AA] uppercase">
-                TOTAL PEMBAYARAN
-              </p>
-              <p className="font-display mt-1 text-3xl leading-none text-[#00CCFF] sm:text-4xl">
-                {formatRupiah(order.totalHarga).toUpperCase()}
-              </p>
+        <HeroTilt3D maxTilt={2.4}>
+          <PoolWindow title={`TIKET PESANAN · ${order.kodePesanan}`} tone="cyan" shadow="cyan" darkBody showDot={false} bodyClassName="bg-[#111111]">
+            <div className="flex flex-col justify-between gap-5 p-5 sm:p-7 lg:flex-row lg:items-center">
+              <div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <h1 className="font-display text-2xl text-white sm:text-4xl">{order.kodePesanan}</h1>
+                  <StatusBadge status={order.status} size="md" tilted />
+                </div>
+                <p className="font-mono-tabular mt-2 text-xs text-[#D4D4D8]">{formatDateTime(order.createdAt)} · {totalUnits} unit</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="font-display text-3xl text-[#00CCFF]">{formatRupiah(order.totalHarga).toUpperCase()}</p>
+                {allowedActions.map((act) => {
+                  const cfg = ACTION_CONFIG[act] || { label: act, tone: 'neutral' };
+                  return (
+                    <TactileButton key={act} variant={cfg.tone === 'cyan' ? 'primary' : 'danger'} size="md" disabled={submitting} onClick={() => { setPendingAction(act); setActionNote(''); }}>
+                      {cfg.label}
+                    </TactileButton>
+                  );
+                })}
+                {canDelete && <TactileButton variant="danger" size="md" disabled={deleting} onClick={() => setDeleteOpen(true)}>Hapus</TactileButton>}
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {allowedActions.map((act) => {
-                const cfg = ACTION_CONFIG[act] || { label: act, tone: 'neutral' };
-                const btnVariant =
-                  cfg.tone === 'cyan'
-                    ? 'primary'
-                    : cfg.tone === 'danger'
-                      ? 'danger'
-                      : 'secondary';
-                return (
-                  <TactileButton
-                    key={act}
-                    variant={btnVariant}
-                    size="md"
-                    disabled={submittingAction}
-                    onClick={() => {
-                      setPendingAction(act);
-                      setActionNote('');
-                    }}
-                  >
-                    {cfg.label}
-                  </TactileButton>
-                );
-              })}
-
-              {canDelete && (
-                <TactileButton
-                  variant="danger"
-                  size="md"
-                  disabled={deleting}
-                  onClick={() => setDeleteOpen(true)}
-                >
-                  Hapus
-                </TactileButton>
-              )}
-
-              {allowedActions.length === 0 && !canDelete && (
-                <span className="font-mono-tabular rounded-[4px] border border-[#3F3F46] bg-[#1A1A1D] px-3 py-2 text-[11px] font-bold text-[#A1A1AA] uppercase">
-                  Status Final Terkunci
-                </span>
-              )}
+            <div className="grid grid-cols-1 divide-y-2 divide-[#111111] border-t-2 border-[#111111] bg-white text-[#111111] sm:grid-cols-2 sm:divide-x-2 lg:grid-cols-4 lg:divide-y-0">
+              {[['NAMA PEMBELI', order.namaPembeli], ['KONTAK', order.kontakPembeli], ['METODE BAYAR', formatPaymentMethod(order.metodeBayar)], ['CATATAN', order.catatan || '-']].map(([l, v]) => (
+                <div key={l} className="p-4">
+                  <p className="font-mono-tabular text-[10px] font-bold text-[#52525B] uppercase">{l}</p>
+                  <p className="mt-1 text-sm font-bold">{v}</p>
+                </div>
+              ))}
             </div>
-          </div>
-        </div>
-
-        {/* Bottom Fused 4-Column White Buyer Rail */}
-        <div className="grid grid-cols-1 divide-y-2 divide-[#111111] border-t-2 border-[#111111] bg-white text-[#111111] sm:grid-cols-2 sm:divide-x-2 lg:grid-cols-4 lg:divide-y-0">
-          <div className="p-4">
-            <p className="font-mono-tabular text-[10px] font-bold tracking-[0.08em] text-[#52525B] uppercase">
-              NAMA PEMBELI
-            </p>
-            <p className="mt-1 text-sm font-bold text-[#111111]">{order.namaPembeli}</p>
-          </div>
-          <div className="p-4">
-            <p className="font-mono-tabular text-[10px] font-bold tracking-[0.08em] text-[#52525B] uppercase">
-              KONTAK PEMBELI
-            </p>
-            <p className="font-mono-tabular mt-1 text-sm font-bold text-[#111111]">
-              {order.kontakPembeli}
-            </p>
-          </div>
-          <div className="p-4">
-            <p className="font-mono-tabular text-[10px] font-bold tracking-[0.08em] text-[#52525B] uppercase">
-              METODE BAYAR
-            </p>
-            <p className="mt-1 text-sm font-bold text-[#111111]">
-              {formatPaymentMethod(order.metodeBayar)}
-            </p>
-          </div>
-          <div className="p-4">
-            <p className="font-mono-tabular text-[10px] font-bold tracking-[0.08em] text-[#52525B] uppercase">
-              CATATAN PEMBELI
-            </p>
-            <p className="mt-1 text-sm font-semibold text-[#111111]">
-              {order.catatan ? `"${order.catatan}"` : 'Tidak ada catatan'}
-            </p>
-          </div>
-        </div>
-      </PoolWindow>
-      </HeroTilt3D>
+          </PoolWindow>
+        </HeroTilt3D>
       </ScrollReveal>
 
-      {/* Split 409 ROLLBACK / Error Alert */}
-      {error && (
-        <div className="mt-5">
-          <ErrorAlert
-            error={error}
-            onDismiss={() => setError(null)}
-            actionNode={
-              error.code === 'INSUFFICIENT_STOCK' ? (
-                <TactileButton variant="dark" size="sm" to="/admin/catalog">
-                  Tambah Stok di Katalog
-                </TactileButton>
-              ) : null
-            }
-          />
-        </div>
-      )}
+      {error && <div className="mt-5"><ErrorAlert error={error} onDismiss={() => setError(null)} /></div>}
 
-      {/* Bottom 2-Column Split: RINCIAN ITEM (Left 7 cols) + LOG STATUS (Right 5 cols) */}
-      <div className="mt-6 grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
-        {/* Left: RINCIAN ITEM */}
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
         <ScrollReveal index={1} className="lg:col-span-7">
-        <PoolWindow
-          title={`RINCIAN ITEM PESANAN · ${(order.items || []).length} BARIS`}
-          tone="white"
-          showDot={false}
-          className="flex h-full flex-col"
-          bodyClassName="flex flex-1 flex-col p-5"
-        >
-          <h2 className="font-display text-2xl leading-none text-[#111111] uppercase">
-            RINCIAN ITEM
-          </h2>
-
-          <div className="mt-4 overflow-hidden rounded-[4px] border-2 border-[#111111]">
-            <div className="overflow-x-auto">
+          <PoolWindow title="RINCIAN ITEM" tone="white" showDot={false} bodyClassName="p-5">
+            <div className="overflow-x-auto rounded-[4px] border-2 border-[#111111]">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="bg-[#111111] font-mono-tabular text-[10px] font-bold tracking-[0.06em] text-white uppercase">
-                    <th className="px-4 py-2.5">Produk</th>
-                    <th className="px-3 py-2.5">Akun Tujuan</th>
-                    <th className="px-3 py-2.5 text-center">Qty</th>
-                    <th className="px-3 py-2.5 text-right">Harga</th>
-                    <th className="px-4 py-2.5 text-right">Subtotal</th>
+                  <tr className="bg-[#111111] font-mono-tabular text-[10px] text-white uppercase">
+                    <th className="px-4 py-2.5">Produk</th><th className="px-3 py-2.5">Akun</th><th className="px-3 py-2.5 text-center">Qty</th><th className="px-4 py-2.5 text-right">Subtotal</th>
                   </tr>
                 </thead>
-                <tbody className="hover-dim-list divide-y divide-[#E4E4E7]">
+                <tbody className="divide-y divide-[#E4E4E7]">
                   {(order.items || []).map((item) => (
-                    <tr key={item.id} className="hover-dim-item bg-white">
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-2.5">
-                          <GameLogo
-                            code={item.produk?.game?.kode}
-                            name={item.produk?.game?.nama}
-                            size="sm"
-                            shadow={false}
-                          />
-                          <div className="min-w-0">
-                            <p className="font-bold text-[#111111]">{item.produk?.nama}</p>
-                            <p className="font-mono-tabular text-[11px] text-[#52525B]">
-                              {item.produk?.game?.kode || item.produk?.game?.nama} · Stok kini:{' '}
-                              {item.produk?.stok}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="font-mono-tabular px-3 py-3.5 text-xs font-medium text-[#3F3F46]">
-                        {item.gameUserId}
-                        {item.gameZoneId ? ` (${item.gameZoneId})` : ''}
-                      </td>
-
-                      <td className="font-mono-tabular px-3 py-3.5 text-center font-bold text-[#111111]">
-                        {item.jumlah}
-                      </td>
-
-                      <td className="font-mono-tabular px-3 py-3.5 text-right text-xs text-[#3F3F46]">
-                        {formatRupiah(item.hargaSatuan)}
-                      </td>
-
-                      <td className="font-mono-tabular px-4 py-3.5 text-right font-bold text-[#111111]">
-                        {formatRupiah(item.subtotal)}
-                      </td>
+                    <tr key={item.id} className="bg-white">
+                      <td className="px-4 py-3"><div className="flex items-center gap-2.5"><GameLogo code={item.produk?.game?.kode} name={item.produk?.game?.nama} size="sm" shadow={false} /><div><p className="font-bold">{item.produk?.nama}</p><p className="text-[11px] text-[#52525B]">{item.produk?.game?.nama}</p></div></div></td>
+                      <td className="font-mono-tabular px-3 py-3 text-xs">{item.gameUserId}{item.gameZoneId ? ` (${item.gameZoneId})` : ''}</td>
+                      <td className="font-mono-tabular px-3 py-3 text-center font-bold">{item.jumlah}</td>
+                      <td className="font-mono-tabular px-4 py-3 text-right font-bold">{formatRupiah(item.subtotal)}</td>
                     </tr>
                   ))}
                 </tbody>
-                <tfoot>
-                  <tr className="bg-[#111111] text-white">
-                    <td
-                      colSpan={4}
-                      className="font-mono-tabular px-4 py-3 text-xs font-bold tracking-[0.06em] uppercase"
-                    >
-                      TOTAL PESANAN ({totalUnits} UNIT)
-                    </td>
-                    <td className="font-mono-tabular px-4 py-3 text-right text-sm font-bold text-[#00CCFF]">
-                      {formatRupiah(order.totalHarga)}
-                    </td>
-                  </tr>
-                </tfoot>
               </table>
             </div>
-          </div>
-        </PoolWindow>
+          </PoolWindow>
         </ScrollReveal>
 
-        {/* Right: LOG STATUS & STATE MACHINE */}
         <ScrollReveal index={2} className="lg:col-span-5">
-        <PoolWindow
-          title="LOG PESANAN · STATE MACHINE"
-          tone="violet"
-          showDot={false}
-          className="flex h-full flex-col"
-          bodyClassName="flex flex-1 flex-col justify-between gap-5 p-5"
-        >
-          <div>
-            <h2 className="font-display text-2xl leading-none text-[#111111] uppercase">
-              LOG STATUS
-            </h2>
-
-            <ol className="hover-dim-list mt-4 space-y-4">
-              {(order.logs || []).map((log, idx) => {
-                const isLast = idx === (order.logs || []).length - 1;
-                const dotBg = STATUS_CONFIG[log.statusSesudah]?.barColor || '#00CCFF';
-                return (
-                  <li key={log.id} className="hover-dim-item relative flex gap-3">
-                    {!isLast && (
-                      <span
-                        className="absolute left-[5px] top-4 h-[calc(100%+12px)] w-[2px] bg-[#111111]"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span
-                      className="mt-1 h-3 w-3 shrink-0 border-2 border-[#111111]"
-                      style={{ backgroundColor: dotBg }}
-                      aria-hidden="true"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="font-mono-tabular text-xs font-bold text-[#111111] uppercase">
-                        {log.aksi}
-                      </p>
-                      <p className="font-mono-tabular mt-0.5 text-[11px] text-[#52525B]">
-                        {log.statusSebelum ? `${log.statusSebelum} -> ` : 'Status awal -> '}
-                        {log.statusSesudah} · {formatDateTime(log.createdAt)}
-                      </p>
-                      <p className="mt-1 text-xs leading-relaxed text-[#3F3F46]">{log.keterangan}</p>
-                    </div>
-                  </li>
-                );
-              })}
+          <PoolWindow title="LOG STATUS" tone="blue" showDot={false} bodyClassName="bg-white p-5">
+            <ol className="space-y-3">
+              {(order.logs || []).map((log) => (
+                <li key={log.id} className="flex items-start gap-3">
+                  <span className="mt-1 h-3 w-3 shrink-0 border-2 border-[#111111]" style={{ backgroundColor: STATUS_CONFIG[log.statusSesudah]?.barColor || '#00CCFF' }} />
+                  <div>
+                    <p className="font-mono-tabular text-xs font-bold uppercase">{STATUS_CONFIG[log.statusSesudah]?.titleCase || log.aksi}</p>
+                    <p className="font-mono-tabular text-[11px] text-[#52525B]">{formatDateTime(log.createdAt)}</p>
+                  </div>
+                </li>
+              ))}
             </ol>
-          </div>
-
-          <div className="rounded-[4px] border-2 border-[#111111] bg-[#F4F4F5] p-3.5">
-            <p className="font-mono-tabular text-[11px] font-bold tracking-[0.06em] text-[#7E22CE] uppercase">
-              TRANSISI VALID DARI {order.status}
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-[#111111]">
-              {STATE_MACHINE_GUIDE[order.status] || STATUS_CONFIG[order.status]?.description}
-            </p>
-          </div>
-        </PoolWindow>
+          </PoolWindow>
         </ScrollReveal>
       </div>
 
-      {/* Transition Confirmation Modal */}
-      <ConfirmModal
-        open={Boolean(pendingAction)}
-        title={actionMeta?.confirmTitle || 'Konfirmasi Transisi'}
-        description={actionMeta?.confirmDesc}
-        confirmLabel={actionMeta?.label || 'Jalankan'}
-        tone={actionMeta?.tone || 'cyan'}
-        loading={submittingAction}
-        onConfirm={handleConfirmTransition}
-        onClose={() => !submittingAction && setPendingAction(null)}
-      >
-        <div>
-          <label
-            htmlFor="transition-note"
-            className="font-mono-tabular block text-[11px] font-bold tracking-[0.06em] text-[#111111] uppercase"
-          >
-            Keterangan Log (Opsional)
-          </label>
-          <input
-            id="transition-note"
-            type="text"
-            value={actionNote}
-            onChange={(e) => setActionNote(e.target.value)}
-            placeholder="Kosongkan untuk memakai keterangan default server..."
-            className="mt-1.5 h-11 w-full rounded-[4px] border-2 border-[#111111] bg-white px-3 text-sm text-[#111111]"
-          />
-        </div>
+      <ConfirmModal open={Boolean(pendingAction)} title={actMeta?.confirmTitle || 'Konfirmasi'} description={actMeta?.confirmDesc} confirmLabel={actMeta?.label || 'Lanjut'} tone={actMeta?.tone || 'cyan'} loading={submitting} onConfirm={handleTransition} onClose={() => !submitting && setPendingAction(null)}>
+        <input type="text" value={actionNote} onChange={(e) => setActionNote(e.target.value)} placeholder="Keterangan log (opsional)..." className="h-11 w-full rounded-[4px] border-2 border-[#111111] bg-white px-3 text-sm" />
       </ConfirmModal>
 
-      {/* Delete Confirmation Modal */}
-      <ConfirmModal
-        open={deleteOpen}
-        title="Hapus Pesanan?"
-        description={`Pesanan ${order.kodePesanan} milik ${order.namaPembeli} akan dihapus permanen beserta seluruh detail item dan log-nya.`}
-        confirmLabel="Ya, Hapus Permanen"
-        tone="danger"
-        loading={deleting}
-        onConfirm={handleConfirmDelete}
-        onClose={() => !deleting && setDeleteOpen(false)}
-      />
+      <ConfirmModal open={deleteOpen} title="Hapus Pesanan?" description={`Pesanan ${order.kodePesanan} akan dihapus permanen.`} confirmLabel="Ya, Hapus" tone="danger" loading={deleting} onConfirm={handleDelete} onClose={() => !deleting && setDeleteOpen(false)} />
     </div>
   );
 }

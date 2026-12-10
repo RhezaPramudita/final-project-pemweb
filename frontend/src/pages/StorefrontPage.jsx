@@ -1,574 +1,377 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { api } from '../lib/api.js';
-import { GAME_LOGO_MAP, resolveGameLogoKey, formatRupiah } from '../lib/format.js';
-import PoolWindow from '../components/PoolWindow.jsx';
-import PoolSelect from '../components/PoolSelect.jsx';
-import GameLogo from '../components/GameLogo.jsx';
-import TactileButton from '../components/TactileButton.jsx';
-import ErrorAlert from '../components/ErrorAlert.jsx';
-import LoadingState from '../components/LoadingState.jsx';
-import EmptyState from '../components/EmptyState.jsx';
-import { HeroTilt3D, ScrollReveal } from '../components/InteractionPrimitives.jsx';
-import { ToyStamp } from '../components/admin/DarioDecor.jsx';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowDownRight, ArrowUpRight, Flame, Pause, Play, Search, Sparkle, Ticket } from 'lucide-react';
+import { api, getGameVisualMeta, useSessionState } from '../lib/core.js';
+import { BuyerNavbar, BuyerFooter } from '../components/Shell.jsx';
+import {
+  HeroOrbitLogo, PoolWindow, GameLogo, TactileButton, ErrorAlert, LoadingState, EmptyState,
+} from '../components/ui.jsx';
+
+const ORBIT_POS = [
+  'top-[8%] left-[7%] xl:left-[16%] -rotate-6',
+  'top-[8%] right-[7%] xl:right-[16%] rotate-5',
+  'bottom-[16%] left-[7%] xl:left-[12%] -rotate-5',
+  'bottom-[16%] right-[7%] xl:right-[12%] rotate-6',
+];
+const RIBBON_ITEMS = ['WINTER SALE!!', 'MADTPEDIA STORE', 'MULTI-GAME CART', 'TOP UP RESMI', 'WINTER SALE!!', 'PAKET TERMURAH', 'TOP UP INSTAN'];
+const PROMO_PRIORITY = ['MLBB', 'VALO', 'FF', 'GI'];
+
+function SaleRibbon({ reverse, paused, className }) {
+  return (
+    <div aria-hidden="true" className={`madt-grad-brand relative z-10 -mx-8 overflow-hidden border-y-2 border-[#111111] py-2 sm:py-2.5 ${className}`}>
+      <div className={`${reverse ? 'madt-marquee-reverse' : 'madt-marquee-track'} items-center gap-7 ${paused ? 'madt-marquee-paused' : ''}`}>
+        {[...RIBBON_ITEMS, ...RIBBON_ITEMS, ...RIBBON_ITEMS].map((txt, i) => (
+          <span key={i} className="inline-flex shrink-0 items-center gap-7">
+            <span className="font-display text-sm tracking-[0.04em] text-[#111111] sm:text-xl">{txt}</span>
+            <Sparkle className="h-4 w-4 fill-white text-[#111111]" />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function StorefrontPage() {
   const navigate = useNavigate();
+  const { hash } = useLocation();
+  const refs = { promo: useRef(null), catalog: useRef(null), track: useRef(null), about: useRef(null) };
 
   const [options, setOptions] = useState({ games: [], paymentMethods: [] });
-  const [selectedGameId, setSelectedGameId] = useState('');
   const [products, setProducts] = useState([]);
-  const [loadingInit, setLoadingInit] = useState(true);
-  const [loadingProducts, setLoadingProducts] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [initError, setInitError] = useState(null);
   const [error, setError] = useState(null);
+  const [activeTab, setActiveTab] = useState('topup');
+  const [search, setSearch] = useState('');
+  const [genre, setGenre] = useState('ALL');
+  const [paused, setPaused] = useState(false);
+  const [trackCode, setTrackCode] = useState('');
+  const [tracking, setTracking] = useState(false);
 
-  const [accountDrafts, setAccountDrafts] = useState({});
-  const [cart, setCart] = useState([]);
+  const [cart] = useSessionState('madtpedia_store_cart_v1', []);
+  const [recentOrders] = useSessionState('madtpedia_recent_orders_v1', []);
 
-  const [namaPembeli, setNamaPembeli] = useState('');
-  const [kontakPembeli, setKontakPembeli] = useState('');
-  const [metodeBayar, setMetodeBayar] = useState('QRIS');
-  const [catatan, setCatatan] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const activeGames = useMemo(() => (options.games || []).filter((g) => g.aktif), [options.games]);
+  const cartUnits = useMemo(() => cart.reduce((s, i) => s + Number(i.jumlah || 0), 0), [cart]);
 
-  const activeGames = useMemo(
-    () => (options.games || []).filter((g) => g.aktif),
-    [options.games]
+  const promoGames = useMemo(
+    () => [...activeGames].sort((a, b) => {
+      const ia = PROMO_PRIORITY.indexOf(String(a.kode).toUpperCase());
+      const ib = PROMO_PRIORITY.indexOf(String(b.kode).toUpperCase());
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    }).slice(0, 4),
+    [activeGames]
   );
 
-  const selectedGame = useMemo(
-    () => activeGames.find((g) => String(g.id) === String(selectedGameId)) || null,
-    [activeGames, selectedGameId]
-  );
+  const genres = useMemo(() => ['ALL', ...new Set(activeGames.map((g) => getGameVisualMeta(g).genre))], [activeGames]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    api
-      .getOptions(controller.signal)
-      .then((res) => {
-        const data = res.data || { games: [], paymentMethods: [] };
-        setOptions(data);
-        const firstActive = (data.games || []).find((g) => g.aktif);
-        if (firstActive) {
-          setSelectedGameId(String(firstActive.id));
-        } else {
-          setLoadingProducts(false);
-        }
-        if (data.paymentMethods?.[0]?.value) setMetodeBayar(data.paymentMethods[0].value);
-      })
-      .catch((err) => {
-        if (err.name !== 'AbortError') setError(err);
-      })
-      .finally(() => setLoadingInit(false));
-    return () => controller.abort();
+  const catalogGames = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return activeGames.filter((g) => {
+      const v = getGameVisualMeta(g);
+      if (genre !== 'ALL' && v.genre !== genre) return false;
+      if (!q) return true;
+      return `${g.nama} ${g.kode} ${v.genre} ${v.publisher}`.toLowerCase().includes(q) ||
+        products.some((p) => String(p.gameId) === String(g.id) && p.nama.toLowerCase().includes(q));
+    });
+  }, [activeGames, genre, search, products]);
+
+  const jumpTo = useCallback((key, tab) => {
+    if (tab) setActiveTab(tab);
+    refs[key]?.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
+
+  const openGame = useCallback((g) => g && navigate(`/topup/${g.slug || g.id}`), [navigate]);
+
+  const loadData = useCallback(async (signal) => {
+    setLoading(true);
+    setInitError(null);
+    try {
+      const [o, p] = await Promise.all([api.getOptions(signal), api.getProducts({ aktif: 'true' }, signal)]);
+      setOptions(o.data || { games: [], paymentMethods: [] });
+      setProducts(p.data || []);
+    } catch (err) {
+      if (err.name !== 'AbortError') setInitError(err);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    if (!selectedGameId) return undefined;
-    const controller = new AbortController();
-    setLoadingProducts(true);
-    api
-      .getProducts({ gameId: selectedGameId, aktif: 'true' }, controller.signal)
-      .then((res) => setProducts(res.data || []))
-      .catch((err) => {
-        if (err.name !== 'AbortError') setError(err);
-      })
-      .finally(() => setLoadingProducts(false));
-    return () => controller.abort();
-  }, [selectedGameId]);
+    const c = new AbortController();
+    loadData(c.signal);
+    return () => c.abort();
+  }, [loadData]);
 
-  const addToCart = (product) => {
-    const draft = accountDrafts[product.id] || {};
-    const gameUserId = (draft.gameUserId || '').trim();
-    const gameZoneId = (draft.gameZoneId || '').trim();
-    const qty = Math.max(1, Number(draft.jumlah || 1));
+  useEffect(() => {
+    if (loading || !hash) return;
+    const map = { '#promo': ['promo', 'topup'], '#katalog': ['catalog', 'catalog'], '#lacak-pesanan': ['track', 'track'], '#tentang': ['about', 'about'] };
+    if (map[hash]) window.setTimeout(() => jumpTo(map[hash][0], map[hash][1]), 80);
+  }, [loading, hash, jumpTo]);
 
-    if (!gameUserId) {
-      setError(`Isi Game User ID untuk paket "${product.nama}" sebelum menambah ke keranjang.`);
-      return;
-    }
-
-    setError(null);
-    setCart((prev) => {
-      const existing = prev.find((item) => item.produkId === product.id);
-      if (existing) {
-        return prev.map((item) =>
-          item.produkId === product.id
-            ? {
-                ...item,
-                gameUserId,
-                gameZoneId,
-                jumlah: item.jumlah + qty,
-              }
-            : item
-        );
-      }
-      return [
-        ...prev,
-        {
-          produkId: product.id,
-          namaProduk: product.nama,
-          kodeGame: product.game?.kode || '',
-          namaGame: product.game?.nama || '',
-          harga: product.harga,
-          gameUserId,
-          gameZoneId,
-          jumlah: qty,
-        },
-      ];
-    });
-  };
-
-  const removeFromCart = (produkId) => {
-    setCart((prev) => prev.filter((item) => item.produkId !== produkId));
-  };
-
-  const cartTotal = useMemo(
-    () => cart.reduce((sum, item) => sum + item.harga * item.jumlah, 0),
-    [cart]
-  );
-
-  const handleCheckout = async (e) => {
+  const handleTrack = async (e) => {
     e.preventDefault();
-    if (cart.length === 0) {
-      setError('Keranjang masih kosong. Pilih minimal 1 paket top-up.');
-      return;
-    }
-    if (!namaPembeli.trim() || !kontakPembeli.trim()) {
-      setError('Nama pembeli dan kontak wajib diisi.');
-      return;
-    }
-
-    setSubmitting(true);
+    const code = trackCode.trim();
+    if (!code) return setError('Masukkan kode pesanan (contoh: TOP-20261205-0009).');
+    setTracking(true);
     setError(null);
     try {
-      const res = await api.createOrder({
-        namaPembeli: namaPembeli.trim(),
-        kontakPembeli: kontakPembeli.trim(),
-        metodeBayar,
-        catatan: catatan.trim() || undefined,
-        items: cart.map((item) => ({
-          produkId: item.produkId,
-          gameUserId: item.gameUserId,
-          gameZoneId: item.gameZoneId || undefined,
-          jumlah: item.jumlah,
-        })),
-      });
-      navigate(`/orders/${res.data.id}`);
+      const res = await api.getOrderDetail(code);
+      navigate(`/orders/${res.data.id}?mode=buyer`);
     } catch (err) {
       setError(err);
     } finally {
-      setSubmitting(false);
+      setTracking(false);
     }
   };
 
-  if (loadingInit) {
-    return (
-      <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8">
-        <LoadingState label="MEMUAT ETALASE TOP-UP MADTPEDIA..." />
-      </div>
-    );
-  }
-
-  const selectedLogoKey = resolveGameLogoKey(selectedGame?.kode || selectedGame?.nama);
-  const selectedChromeTone = selectedLogoKey ? GAME_LOGO_MAP[selectedLogoKey].chromeTone : 'cyan';
+  const openCart = () => {
+    const target = activeGames.find((g) => String(g.kode).toUpperCase() === String(cart[0]?.kodeGame || 'MLBB').toUpperCase()) || activeGames[0];
+    if (target) navigate(`/topup/${target.slug || target.id}#checkout`);
+    else jumpTo('catalog', 'catalog');
+  };
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
-      {/* Poolsuite Cyan-Chrome Dark Hero Console + Collectible Game Selector with 3D Tilt */}
-      <ScrollReveal index={0}>
-      <HeroTilt3D maxTilt={2.8}>
-      <PoolWindow
-        title="ETALASE TOP-UP · MULTI-ITEM LINTAS GAME"
-        tone="cyan"
-        shadow="cyan"
-        darkBody
-        rightSlot={
-          <span className="font-mono-tabular hidden text-[11px] font-bold text-[#111111] uppercase sm:inline">
-            {activeGames.length} GAME AKTIF
-          </span>
-        }
-        bodyClassName="bg-[#111111] p-5 sm:p-7"
-      >
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-          <div>
-            <h1 className="font-display text-3xl leading-none text-white uppercase sm:text-5xl">
-              MADTPEDIA <span className="text-[#00CCFF]">STORE</span>
-            </h1>
-            <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-[#D4D4D8]">
-              Gabungkan beberapa paket dari game berbeda ke satu keranjang checkout, lalu pantau
-              status transaksi secara langsung.
-            </p>
-          </div>
-          <ToyStamp tone="violet" tilt={-3} onDark className="self-start">
-            MULTI-GAME CART
-          </ToyStamp>
-        </div>
+    <div className="madt-hero-canvas flex min-h-dvh flex-col text-[#111111]">
+      <BuyerNavbar
+        activeTab={activeTab} searchQuery={search} onSearchChange={setSearch}
+        onSearchSubmit={() => jumpTo('catalog', 'catalog')} searchGames={activeGames} searchProducts={products}
+        cartCount={cartUnits} onJumpTopup={() => jumpTo('catalog', 'topup')}
+        onJumpTrack={() => jumpTo('track', 'track')} onJumpCart={openCart}
+      />
 
-        {/* Game Selector Cartridges */}
-        <div
-          role="tablist"
-          aria-label="Pilih game top-up"
-          className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
-        >
-          {activeGames.map((g, idx) => {
-            const active = String(g.id) === String(selectedGameId);
-            return (
-              <button
-                key={g.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setSelectedGameId(String(g.id))}
-                className={`focus-on-dark card-zoom group flex min-h-[64px] items-center gap-3 rounded-[5px] border-2 px-3.5 py-3 text-left transition-colors ${
-                  active
-                    ? 'border-white bg-[#00CCFF] text-[#111111] shadow-[3px_3px_0_#A855F7]'
-                    : 'border-[#3F3F46] bg-[#1A1A1D] text-white hover:border-[#00CCFF]'
-                }`}
-              >
-                <GameLogo
-                  code={g.kode}
-                  name={g.nama}
-                  size="md"
-                  tilt={idx % 2 === 0 ? -5 : 5}
-                  interactive
-                  shadow={false}
-                />
-                <div className="min-w-0">
-                  <span className="font-display block text-lg leading-none uppercase">
-                    {g.kode}
-                  </span>
-                  <span
-                    className={`mt-0.5 block truncate text-xs font-semibold ${
-                      active ? 'text-[#111111]' : 'text-[#D4D4D8]'
-                    }`}
-                  >
-                    {g.nama}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </PoolWindow>
-      </HeroTilt3D>
-      </ScrollReveal>
-
-      {error && (
-        <div className="mt-5">
-          <ErrorAlert error={error} onDismiss={() => setError(null)} />
-        </div>
-      )}
-
-      {/* Main Storefront Split: Product Grid (Left 8 cols) + Sticky Gold Checkout Window (Right 4 cols) */}
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <section aria-label="Daftar paket voucher" className="lg:col-span-8">
-          {loadingProducts ? (
-            <LoadingState variant="cards" label="MEMUAT PAKET VOUCHER..." />
-          ) : products.length === 0 ? (
-            <EmptyState
-              chromeTitle="ETALASE · 0 PRODUK"
-              title="Belum ada paket tersedia untuk game ini"
-              description="Pilih game lain di atas atau tambahkan produk aktif lewat halaman Katalog Admin."
-            />
-          ) : (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-              {products.map((prod, idx) => {
-                const draft = accountDrafts[prod.id] || {
-                  gameUserId: '',
-                  gameZoneId: '',
-                  jumlah: 1,
-                };
-                const outOfStock = prod.stok <= 0;
-                const isLow = prod.stok > 0 && prod.stok <= 5;
-                const uidId = `store-uid-${prod.id}`;
-                const zoneId = `store-zone-${prod.id}`;
-
+      {loading ? (
+        <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-12"><LoadingState label="MEMUAT ETALASE MADTPEDIA..." /></div>
+      ) : initError && activeGames.length === 0 ? (
+        <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-12"><ErrorAlert error={initError} onRetry={() => loadData()} /></div>
+      ) : (
+        <div className="flex-1">
+          {/* 1. HERO */}
+          <section id="hero" className="relative overflow-hidden py-12 sm:py-16 lg:py-22">
+            <div className="relative mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
+              {activeGames.slice(0, 4).map((g, idx) => {
+                const v = getGameVisualMeta(g);
                 return (
-                  <ScrollReveal key={prod.id} index={idx} className="h-full">
-                  <PoolWindow
-                    as="article"
-                    title={`${prod.game?.kode || 'VOUCHER'} · PAKET 0${idx + 1}`}
-                    tone={selectedChromeTone}
-                    compact
-                    showDot={false}
-                    className="card-zoom group flex h-full flex-col"
-                    bodyClassName="flex flex-1 flex-col justify-between bg-white p-4"
-                    rightSlot={
-                      <span
-                        className={`font-mono-tabular rounded-[3px] border border-[#111111] px-2 py-0.5 text-[10px] font-bold text-[#111111] uppercase ${
-                          outOfStock
-                            ? 'bg-[#FB7185]'
-                            : isLow
-                              ? 'bg-[#FBBF24]'
-                              : 'bg-white'
-                        }`}
-                      >
-                        {outOfStock ? 'HABIS' : `STOK ${prod.stok}`}
-                      </span>
-                    }
+                  <button
+                    key={g.id} type="button" onClick={() => openGame(g)} aria-label={`Top up ${g.nama}`}
+                    style={{ boxShadow: `4px 4px 0 ${v.accent}` }}
+                    className={`group absolute z-10 hidden h-[116px] w-[116px] overflow-hidden rounded-[16px] border-2 border-[#111111] bg-[#111111] transition-transform duration-200 hover:scale-105 hover:rotate-0 lg:block ${ORBIT_POS[idx]}`}
                   >
-                    <div>
-                      <div className="flex items-center gap-3">
-                        <GameLogo
-                          code={prod.game?.kode}
-                          name={prod.game?.nama}
-                          size="md"
-                          tilt={idx % 2 === 0 ? -4 : 4}
-                          interactive
-                        />
-                        <div className="min-w-0">
-                          <h2 className="truncate text-base font-extrabold text-[#111111]">
-                            {prod.nama}
-                          </h2>
-                          <p className="font-display mt-0.5 text-2xl leading-none text-[#111111]">
-                            {formatRupiah(prod.harga).toUpperCase()}
-                          </p>
-                        </div>
-                      </div>
+                    <img src={v.cardArt} alt="" width={116} height={116} className="h-full w-full object-cover transition-opacity group-hover:opacity-15" />
+                    <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#111111]/70 opacity-0 transition-opacity group-hover:opacity-100">
+                      <GameLogo code={g.kode} name={g.nama} size="lg" shadow={false} />
+                    </span>
+                  </button>
+                );
+              })}
 
-                      <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        <div>
-                          <label
-                            htmlFor={uidId}
-                            className="font-mono-tabular block text-[10px] font-bold tracking-[0.06em] text-[#3F3F46] uppercase"
-                          >
-                            Game User ID *
-                          </label>
-                          <input
-                            id={uidId}
-                            type="text"
-                            disabled={outOfStock}
-                            value={draft.gameUserId}
-                            onChange={(e) =>
-                              setAccountDrafts((prev) => ({
-                                ...prev,
-                                [prod.id]: { ...draft, gameUserId: e.target.value },
-                              }))
-                            }
-                            placeholder="Contoh: 11223344"
-                            className="mt-1 h-10 w-full rounded-[4px] border-2 border-[#111111] bg-white px-2.5 text-xs font-medium text-[#111111] placeholder-[#71717A] disabled:bg-[#F4F4F5] disabled:opacity-50"
-                          />
-                        </div>
+              <div className="relative z-10 mx-auto flex max-w-3xl flex-col items-center text-center">
+                <h1 className="text-3xl leading-[1.08] font-extrabold tracking-tight sm:text-5xl lg:text-[54px]">
+                  WELCOME TO <span className="font-display inline-block text-[#0369A1]">MADTPEDIA!</span>
+                </h1>
+                <HeroOrbitLogo />
+                <button type="button" onClick={() => jumpTo('catalog', 'catalog')} className="madt-grad-tri group mt-1 rounded-full border-2 border-[#111111] p-[5px] shadow-[4px_4px_0_#111111] transition-transform hover:-translate-y-0.5">
+                  <span className="inline-flex min-h-[46px] items-center gap-2.5 rounded-full bg-white px-7 py-2.5 text-sm font-extrabold sm:px-10 sm:text-[15.5px]">
+                    <span>Mulai Top Up Sekarang!</span>
+                    <ArrowDownRight className="h-4 w-4 text-[#0369A1]" />
+                  </span>
+                </button>
+              </div>
+            </div>
+          </section>
 
-                        <div>
-                          <label
-                            htmlFor={zoneId}
-                            className="font-mono-tabular block text-[10px] font-bold tracking-[0.06em] text-[#3F3F46] uppercase"
+          {/* 2. WINTER SALE */}
+          {promoGames.length > 0 && (
+            <section id="promo" ref={refs.promo} className="relative overflow-hidden py-10 sm:py-14">
+              <div className="relative z-10 mx-auto flex max-w-[1440px] items-center justify-center gap-3 px-4">
+                <div className="madt-grad-brand inline-flex items-center gap-2.5 rounded-full border-2 border-[#111111] px-6 py-2 shadow-[4px_4px_0_#111111]">
+                  <span className="font-display text-base sm:text-xl">WINTER SALE!!</span>
+                  <ArrowUpRight className="h-4 w-4 sm:h-5 sm:w-5" />
+                </div>
+                <button type="button" onClick={() => setPaused((p) => !p)} aria-label="Jeda atau jalankan promo" className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#111111] bg-white shadow-[2px_2px_0_#111111] hover:bg-[#00CCFF]">
+                  {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+                </button>
+              </div>
+
+              <SaleRibbon paused={paused} className="mt-7 -rotate-[1.7deg] sm:mt-8" />
+
+              <div className="relative z-10 my-6 overflow-hidden py-2 sm:my-8">
+                <div className={`madt-sale-marquee items-center ${paused ? 'madt-marquee-paused' : ''}`}>
+                  {[0, 1].map((dup) => (
+                    <div key={dup} aria-hidden={dup === 1 || undefined} className="flex shrink-0 items-center gap-4 pr-4 sm:gap-5 sm:pr-5">
+                      {promoGames.map((g) => {
+                        const v = getGameVisualMeta(g);
+                        return (
+                          <button
+                            key={`${dup}-${g.id}`} type="button" tabIndex={dup === 1 ? -1 : 0} onClick={() => openGame(g)}
+                            className="card-zoom group h-[184px] w-[300px] shrink-0 overflow-hidden rounded-[14px] border-2 border-[#111111] bg-[#111111] shadow-[4px_4px_0_#111111] sm:h-[244px] sm:w-[400px] lg:h-[282px] lg:w-[468px]"
                           >
-                            Zone / Server
-                          </label>
-                          <input
-                            id={zoneId}
-                            type="text"
-                            disabled={outOfStock}
-                            value={draft.gameZoneId}
-                            onChange={(e) =>
-                              setAccountDrafts((prev) => ({
-                                ...prev,
-                                [prod.id]: { ...draft, gameZoneId: e.target.value },
-                              }))
-                            }
-                            placeholder="Opsional (2200)"
-                            className="mt-1 h-10 w-full rounded-[4px] border-2 border-[#111111] bg-white px-2.5 text-xs font-medium text-[#111111] placeholder-[#71717A] disabled:bg-[#F4F4F5] disabled:opacity-50"
-                          />
-                        </div>
+                            <img src={v.banner} alt={dup === 0 ? `Winter Sale ${g.nama}` : ''} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <SaleRibbon reverse paused={paused} className="rotate-[1.5deg]" />
+            </section>
+          )}
+
+          {/* 3. POPULER SEKARANG & KATALOG PORTRAIT */}
+          <section id="katalog" ref={refs.catalog} className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 sm:py-14 lg:px-10">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Flame className="h-5 w-5 fill-[#00CCFF] text-[#111111] sm:h-6 sm:w-6" />
+                  <h2 className="font-display text-lg sm:text-2xl">POPULER SEKARANG!</h2>
+                </div>
+                <p className="mt-1.5 text-xs font-medium text-[#3F3F46] sm:text-sm">
+                  {activeGames.length} game top-up resmi tersedia. Klik game untuk mulai top-up.
+                </p>
+              </div>
+              {search && (
+                <button type="button" onClick={() => setSearch('')} className="font-mono-tabular min-h-[36px] rounded-[5px] border-2 border-[#111111] bg-[#F4F4F5] px-3 text-xs font-bold hover:bg-[#00CCFF]">
+                  Reset &quot;{search}&quot;
+                </button>
+              )}
+            </div>
+
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:mt-6 sm:gap-5 lg:grid-cols-4">
+              {activeGames.map((g) => {
+                const v = getGameVisualMeta(g);
+                return (
+                  <button key={g.id} type="button" onClick={() => openGame(g)} className="card-zoom group flex flex-col overflow-hidden rounded-[12px] border-2 border-[#111111] bg-white text-left shadow-[3px_3px_0_#111111] sm:rounded-[14px]">
+                    <div className="relative aspect-video w-full overflow-hidden bg-[#111111]">
+                      <img src={v.banner} alt={v.eventTitle} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                      <div className="absolute bottom-2 left-2">
+                        <span className="hidden h-9 w-9 overflow-hidden rounded-[8px] border-2 border-[#111111] bg-[#111111] group-hover:hidden md:block">
+                          <img src={v.cardArt} alt="" className="h-full w-full object-cover" />
+                        </span>
+                        <span className="block md:hidden md:group-hover:block">
+                          <GameLogo code={g.kode} name={g.nama} size="md" shadow />
+                        </span>
                       </div>
                     </div>
-
-                    <div className="mt-4 flex items-center gap-2 border-t border-[#E4E4E7] pt-3.5">
-                      <input
-                        type="number"
-                        min={1}
-                        max={Math.max(1, prod.stok)}
-                        disabled={outOfStock}
-                        value={draft.jumlah}
-                        onChange={(e) =>
-                          setAccountDrafts((prev) => ({
-                            ...prev,
-                            [prod.id]: { ...draft, jumlah: Number(e.target.value) || 1 },
-                          }))
-                        }
-                        aria-label={`Jumlah ${prod.nama}`}
-                        className="font-mono-tabular h-11 w-16 rounded-[4px] border-2 border-[#111111] bg-white text-center text-xs font-bold text-[#111111] disabled:bg-[#F4F4F5] disabled:opacity-50"
-                      />
-                      <TactileButton
-                        variant="primary"
-                        size="md"
-                        disabled={outOfStock}
-                        onClick={() => addToCart(prod)}
-                        className="min-h-[44px] flex-1"
-                      >
-                        {outOfStock ? 'Stok Habis' : '+ Tambah Keranjang'}
-                      </TactileButton>
+                    <div className="madt-grad-brand flex flex-1 items-center border-t-2 border-[#111111] px-3 py-2.5">
+                      <span className="truncate text-xs font-extrabold sm:text-sm">{v.eventTitle}</span>
                     </div>
-                  </PoolWindow>
-                  </ScrollReveal>
+                  </button>
                 );
               })}
             </div>
-          )}
-        </section>
 
-        {/* Sticky Poolsuite Gold Checkout Sidebar */}
-        <aside className="lg:col-span-4">
-          <div className="lg:sticky lg:top-24">
-            <PoolWindow
-              title="KERANJANG CHECKOUT"
-              tone="gold"
-              showDot={false}
-              rightSlot={
-                <span className="font-mono-tabular rounded-[3px] bg-[#111111] px-2 py-0.5 text-[10px] font-bold text-[#00CCFF] uppercase">
-                  {cart.length} ITEM
-                </span>
-              }
-              bodyClassName="bg-white p-5"
-            >
-              <form onSubmit={handleCheckout} className="space-y-4">
-                {cart.length === 0 ? (
-                  <div className="rounded-[4px] border-2 border-dashed border-[#A1A1AA] bg-[#F4F4F5] p-5 text-center">
-                    <p className="text-xs font-semibold text-[#3F3F46]">
-                      Keranjang masih kosong. Isi Game User ID pada paket di sebelah kiri lalu klik{' '}
-                      <strong>+ Tambah Keranjang</strong>.
-                    </p>
-                  </div>
-                ) : (
-                  <ul className="hover-dim-list space-y-2.5">
-                    {cart.map((item) => (
-                      <li
-                        key={item.produkId}
-                        className="hover-dim-item flex items-start justify-between gap-2.5 rounded-[4px] border-2 border-[#111111] bg-[#FAFAFA] p-3"
-                      >
-                        <div className="flex min-w-0 items-start gap-2.5">
-                          <GameLogo
-                            code={item.kodeGame}
-                            name={item.namaGame}
-                            size="sm"
-                            shadow={false}
-                          />
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-bold text-[#111111]">
-                              {item.jumlah}x {item.namaProduk}
-                            </p>
-                            <p className="font-mono-tabular text-[11px] text-[#52525B]">
-                              UID: {item.gameUserId}
-                              {item.gameZoneId ? ` (${item.gameZoneId})` : ''}
-                            </p>
-                            <p className="font-mono-tabular mt-0.5 text-xs font-bold text-[#0369A1]">
-                              {formatRupiah(item.harga * item.jumlah)}
-                            </p>
-                          </div>
+            {/* Genre Filter + Portrait Cards */}
+            <div className="mt-10 sm:mt-12">
+              <div role="tablist" className="flex flex-nowrap gap-2 overflow-x-auto pb-1.5 sm:flex-wrap sm:overflow-visible">
+                {genres.map((item) => (
+                  <button
+                    key={item} type="button" role="tab" aria-selected={genre === item} onClick={() => setGenre(item)}
+                    className={`min-h-[38px] shrink-0 rounded-[8px] border-2 border-[#111111] px-3.5 text-xs font-extrabold whitespace-nowrap sm:min-h-[42px] sm:px-4 ${
+                      genre === item ? 'madt-grad-brand shadow-[3px_3px_0_#111111]' : 'bg-white text-[#3F3F46] hover:bg-[#F4F4F5]'
+                    }`}
+                  >
+                    {item === 'ALL' ? 'Semua Game' : item}
+                  </button>
+                ))}
+              </div>
+
+              {catalogGames.length === 0 ? (
+                <div className="mt-6">
+                  <EmptyState chromeTitle="0 HASIL" title="Game tidak ditemukan" description="Reset pencarian atau pilih tab Semua Game." actionLabel="Tampilkan Semua" onAction={() => { setSearch(''); setGenre('ALL'); }} />
+                </div>
+              ) : (
+                <div className="mt-5 grid grid-cols-2 gap-3.5 sm:mt-6 sm:grid-cols-4 sm:gap-5">
+                  {catalogGames.map((g) => {
+                    const v = getGameVisualMeta(g);
+                    return (
+                      <button key={g.id} type="button" onClick={() => openGame(g)} aria-label={`Top up ${g.nama}`} className="madt-portrait-card">
+                        {v.hot && <span className="font-mono-tabular absolute top-2.5 right-2.5 z-[4] rounded-[6px] bg-[#00CCFF] px-2 py-[3px] text-[10px] font-extrabold text-[#111111] uppercase">HOT</span>}
+                        <div className="madt-portrait-art">
+                          <img src={v.cardArt} alt={g.nama} /><span className="madt-side-watermark" aria-hidden="true">MADTPEDIA</span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => removeFromCart(item.produkId)}
-                          aria-label={`Hapus ${item.namaProduk} dari keranjang`}
-                          className="font-mono-tabular shrink-0 rounded-[3px] border border-[#9F1239] bg-white px-2 py-1 text-[10px] font-bold text-[#9F1239] hover:bg-[#FFF1F2]"
-                        >
-                          HAPUS
-                        </button>
-                      </li>
+                        <div className="madt-portrait-arc" aria-hidden="true" />
+                        <div className="madt-portrait-plate">
+                          <span className="text-xs font-extrabold tracking-[0.04em] text-white uppercase sm:text-[13px]">{g.nama}</span>
+                          <span className="text-[9.5px] font-bold tracking-[0.12em] text-[#00CCFF] uppercase">{v.publisher}</span>
+                        </div>
+                        <div className="madt-hover-scrim" aria-hidden="true" />
+                        <div className="madt-hover-info"><GameLogo code={g.kode} name={g.nama} size="lg" shadow /></div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* 4. LACAK PESANAN */}
+          <section id="lacak-pesanan" ref={refs.track} className="mx-auto max-w-[1440px] px-4 pb-12 sm:px-6 lg:px-10">
+            {error && <div className="mb-4"><ErrorAlert error={error} onDismiss={() => setError(null)} /></div>}
+            <PoolWindow title="LACAK TIKET PESANAN" tone="cyan" showDot={false} bodyClassName="bg-white p-4 sm:p-6">
+              <form onSubmit={handleTrack} className="flex flex-col gap-3.5 lg:flex-row lg:items-center">
+                <div className="flex flex-1 flex-col gap-2.5 sm:flex-row">
+                  <div className="relative flex-1">
+                    <Ticket className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
+                    <input
+                      type="text" value={trackCode} onChange={(e) => setTrackCode(e.target.value)}
+                      placeholder="Masukkan kode pesanan (contoh: TOP-20261205-0009)"
+                      className="font-mono-tabular h-11 w-full rounded-[6px] border-2 border-[#111111] bg-[#F4F4F5] pr-3 pl-10 text-xs font-semibold focus:bg-white sm:h-12 sm:text-sm"
+                    />
+                  </div>
+                  <TactileButton type="submit" variant="dark" size="md" disabled={tracking} className="min-h-[44px] shrink-0 px-6 sm:min-h-[48px]">
+                    <Search className="h-4 w-4" /><span>{tracking ? 'Mencari...' : 'Lacak Tiket'}</span>
+                  </TactileButton>
+                </div>
+                {recentOrders.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-[#E4E4E7] pt-3 lg:border-t-0 lg:border-l-2 lg:border-[#111111] lg:pt-0 lg:pl-5">
+                    <span className="font-mono-tabular text-[10px] font-bold text-[#52525B] uppercase">PESANANMU:</span>
+                    {recentOrders.map((o) => (
+                      <Link key={o.id} to={`/orders/${o.id}?mode=buyer`} className="font-mono-tabular inline-flex min-h-[36px] items-center gap-1.5 rounded-[5px] border-2 border-[#111111] bg-[#F4F4F5] px-2.5 text-[11px] font-bold hover:bg-[#00CCFF]">
+                        <span className="h-2 w-2 rounded-full bg-[#00CCFF]" /><span>{o.kodePesanan}</span>
+                      </Link>
                     ))}
-                  </ul>
+                  </div>
                 )}
-
-                <div className="space-y-3 border-t-2 border-[#111111] pt-4">
-                  <div>
-                    <label
-                      htmlFor="checkout-nama"
-                      className="font-mono-tabular block text-[10px] font-bold tracking-[0.06em] text-[#111111] uppercase"
-                    >
-                      Nama Pembeli *
-                    </label>
-                    <input
-                      id="checkout-nama"
-                      type="text"
-                      value={namaPembeli}
-                      onChange={(e) => setNamaPembeli(e.target.value)}
-                      placeholder="Nama lengkap pembeli"
-                      className="mt-1 h-10 w-full rounded-[4px] border-2 border-[#111111] bg-white px-3 text-sm text-[#111111]"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="checkout-kontak"
-                      className="font-mono-tabular block text-[10px] font-bold tracking-[0.06em] text-[#111111] uppercase"
-                    >
-                      WhatsApp / Kontak *
-                    </label>
-                    <input
-                      id="checkout-kontak"
-                      type="text"
-                      value={kontakPembeli}
-                      onChange={(e) => setKontakPembeli(e.target.value)}
-                      placeholder="081234567890"
-                      className="font-mono-tabular mt-1 h-10 w-full rounded-[4px] border-2 border-[#111111] bg-white px-3 text-sm text-[#111111]"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="checkout-metode"
-                      className="font-mono-tabular block text-[10px] font-bold tracking-[0.06em] text-[#111111] uppercase"
-                    >
-                      Metode Pembayaran
-                    </label>
-                    <PoolSelect
-                      id="checkout-metode"
-                      ariaLabel="Metode pembayaran"
-                      value={metodeBayar}
-                      onChange={setMetodeBayar}
-                      className="mt-1 w-full"
-                      options={(options.paymentMethods || []).map((m) => ({
-                        value: m.value,
-                        label: m.label,
-                      }))}
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="checkout-catatan"
-                      className="font-mono-tabular block text-[10px] font-bold tracking-[0.06em] text-[#111111] uppercase"
-                    >
-                      Catatan (Opsional)
-                    </label>
-                    <input
-                      id="checkout-catatan"
-                      type="text"
-                      value={catatan}
-                      onChange={(e) => setCatatan(e.target.value)}
-                      placeholder="Contoh: Tolong proses cepat ya min"
-                      className="mt-1 h-10 w-full rounded-[4px] border-2 border-[#111111] bg-white px-3 text-sm text-[#111111]"
-                    />
-                  </div>
-                </div>
-
-                {/* Dark Total Bar */}
-                <div className="flex items-center justify-between rounded-[4px] border-2 border-[#111111] bg-[#111111] px-4 py-3 text-white">
-                  <span className="font-mono-tabular text-[11px] font-bold tracking-[0.06em] text-[#A1A1AA] uppercase">
-                    TOTAL BAYAR
-                  </span>
-                  <span className="font-display text-2xl leading-none text-[#00CCFF]">
-                    {formatRupiah(cartTotal).toUpperCase()}
-                  </span>
-                </div>
-
-                <TactileButton
-                  type="submit"
-                  variant="primary"
-                  size="lg"
-                  disabled={submitting || cart.length === 0}
-                  className="min-h-[48px] w-full"
-                >
-                  {submitting ? 'Membuat Pesanan...' : 'Checkout Sekarang'}
-                </TactileButton>
               </form>
             </PoolWindow>
-          </div>
-        </aside>
-      </div>
+          </section>
+
+          {/* 5. TENTANG MADTPEDIA */}
+          <section id="tentang" ref={refs.about} className="px-4 pt-6 sm:px-6 lg:px-7">
+            <div className="relative mx-auto max-w-[1384px] overflow-hidden rounded-t-[28px] border-x-2 border-t-2 border-[#111111] bg-white px-4 py-12 sm:px-10 sm:py-20">
+              {[
+                'top-20 left-[12%] h-32 w-32 rotate-[18deg] bg-[#00CCFF]',
+                'bottom-12 left-[16%] h-28 w-28 rotate-[28deg] bg-[#38BDF8]',
+                'right-[12%] bottom-10 h-36 w-36 -rotate-[16deg] bg-[#0369A1]',
+              ].map((cls, i) => (
+                <div key={i} aria-hidden="true" className={`pointer-events-none absolute hidden rounded-[22px] border-2 border-[#111111] shadow-[4px_4px_0_#111111] md:block ${cls}`} />
+              ))}
+              <div className="relative z-10 mx-auto max-w-3xl text-center">
+                <h2 className="font-display text-xl sm:text-3xl">TENTANG MADTPEDIA</h2>
+                <div className="mt-6 rounded-[20px] border-2 border-[#111111] bg-[#F4F4F5]/95 p-2 shadow-[5px_5px_0_#111111]">
+                  <div className="rounded-[14px] border border-[#E4E4E7] bg-white px-5 py-6 sm:px-10 sm:py-10">
+                    <p className="text-xs leading-relaxed font-medium text-[#3F3F46] sm:text-base">
+                      MADTPEDIA Store adalah etalase top-up game multi-item yang cepat, aman, dan transparan. Pilih paket Mobile Legends, Valorant, Genshin Impact, dan Free Fire dalam satu keranjang checkout, bayar lewat QRIS, Transfer Bank, atau E-Wallet, lalu pantau status pesananmu langsung.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      <BuyerFooter
+        games={activeGames} paymentMethods={options.paymentMethods}
+        onSelectGame={(id) => openGame(activeGames.find((g) => String(g.id) === String(id)))}
+        onJumpTopup={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        onJumpPromo={() => jumpTo('promo', 'topup')}
+        onJumpCatalog={() => jumpTo('catalog', 'catalog')}
+        onJumpTrack={() => jumpTo('track', 'track')}
+        onJumpAbout={() => jumpTo('about', 'about')}
+      />
     </div>
   );
 }
