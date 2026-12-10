@@ -54,10 +54,10 @@ export function ToyStamp({
     tone === 'cyan'
       ? 'bg-[#00CCFF] text-[#111111]'
       : tone === 'gold'
-        ? 'bg-[#FBBF24] text-[#111111]'
+        ? 'bg-[#7DD3FC] text-[#111111]'
         : tone === 'mint'
-          ? 'bg-[#34D399] text-[#111111]'
-          : 'bg-[#A855F7] text-[#111111]';
+          ? 'bg-[#38BDF8] text-[#111111]'
+          : 'bg-[#0369A1] text-white';
 
   const borderClass = onDark
     ? 'border-2 border-white shadow-[3px_3px_0_#00CCFF]'
