@@ -278,9 +278,10 @@ function renderDashboardHtml() {
               <div class="mono" style="font-weight:800;font-size:14px;">\${o.kodePesanan}</div>
               <div style="font-size:12px;color:#52525B;">\${o.namaPembeli} · \${o.metodeBayar}</div>
             </div>
-            <div style="display:flex;align-items:center;gap:10px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span class="mono" style="font-weight:800;color:#0369A1;">Rp \${Number(o.totalHarga).toLocaleString('id-ID')}</span>
               <button type="button" onclick="simulate(\${o.totalHarga}, '\${o.kodePesanan}')">Simulasi Uang Masuk</button>
+              <button type="button" class="dark" onclick="simulateWrong(\${o.totalHarga})">Simulasi Nominal Salah</button>
             </div>
           </div>
         \`).join('');
@@ -315,6 +316,20 @@ function renderDashboardHtml() {
           title: 'Pembayaran QRIS Diterima',
           text: 'Pembayaran QRIS sebesar Rp' + Number(amount).toLocaleString('id-ID') + ' berhasil diterima di AZFAR TAMBAL BAN',
           kodePesanan: kode
+        })
+      });
+      refresh();
+    }
+
+    async function simulateWrong(expectedAmount) {
+      const wrong = Math.max(500, Number(expectedAmount) - 1000);
+      await fetch('/webhook/qris', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-qris-secret': currentSecret },
+        body: JSON.stringify({
+          app: 'GoPay Merchant (Simulasi Salah Nominal)',
+          title: 'Pembayaran QRIS Diterima',
+          text: 'Pembayaran QRIS sebesar Rp' + wrong.toLocaleString('id-ID') + ' berhasil diterima di AZFAR TAMBAL BAN'
         })
       });
       refresh();
