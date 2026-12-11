@@ -396,35 +396,43 @@ const CONFETTI = [
   { left: '66%', d: 0.14, dur: 2.7, bg: '#00CCFF', r: 30 }, { left: '80%', d: 0.24, dur: 3.1, bg: '#38BDF8', r: -40 },
 ];
 
-export function CelebrationModal({ open, badge, title, subtitle, rows = [], totalLabel, totalValue, extraContent, primaryLabel, primaryDisabled, onPrimary, secondaryLabel, onSecondary, onClose }) {
+export function CelebrationModal({ open, variant = 'success', badge, title, subtitle, rows = [], totalLabel, totalValue, extraContent, primaryLabel, primaryDisabled, onPrimary, secondaryLabel, onSecondary, onClose }) {
   const reduced = useReducedMotion();
+  const isError = variant === 'error';
   return (
     <AnimatePresence>
       {open && (
         <motion.div role="dialog" aria-modal="true" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#111111]/55 p-4 backdrop-blur-sm">
-          {!reduced && (
+          {!reduced && !isError && (
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
               {CONFETTI.map((p, i) => (
                 <motion.span key={i} initial={{ y: -30, opacity: 0, rotate: p.r }} animate={{ y: '105vh', opacity: [0, 1, 1, 0], rotate: p.r + 260 }} transition={{ duration: p.dur, delay: p.d, repeat: Infinity, ease: 'linear' }} style={{ left: p.left, width: 10, height: 6, backgroundColor: p.bg }} className="absolute top-0 rounded-[2px]" />
               ))}
             </div>
           )}
-          <motion.div initial={{ opacity: 0, scale: 0.92, y: 14 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.94, y: 10 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-w-[460px] rounded-[22px] border-2 border-[#111111] bg-white p-6 text-[#111111] shadow-[0_28px_70px_rgba(3,105,161,0.24),6px_6px_0_#00CCFF]">
+          <motion.div initial={{ opacity: 0, scale: 0.92, y: 14 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.94, y: 10 }} onClick={(e) => e.stopPropagation()} className={`relative z-10 w-full max-w-[460px] rounded-[22px] border-2 border-[#111111] bg-white p-6 text-[#111111] ${isError ? 'shadow-[0_28px_70px_rgba(3,105,161,0.28),6px_6px_0_#0369A1]' : 'shadow-[0_28px_70px_rgba(3,105,161,0.24),6px_6px_0_#00CCFF]'}`}>
             <button type="button" onClick={onClose} aria-label="Tutup" className="absolute top-4 right-4 inline-flex h-8 w-8 items-center justify-center rounded-[8px] border-2 border-[#E4E4E7] bg-[#F7FAFF] text-[#52525B] hover:border-[#0369A1]"><X className="h-4 w-4" /></button>
             <div className="flex flex-col items-center text-center">
               <div className="relative flex h-[72px] w-[72px] items-center justify-center" aria-hidden="true">
-                {!reduced && <motion.span initial={{ scale: 0.75, opacity: 0.8 }} animate={{ scale: 1.5, opacity: 0 }} transition={{ duration: 1.6, repeat: Infinity, delay: 0.35 }} className="absolute inset-0 rounded-full border-2 border-[#00CCFF]" />}
-                {BURST.map((deg, idx) => (
+                {!reduced && <motion.span initial={{ scale: 0.75, opacity: 0.8 }} animate={{ scale: 1.5, opacity: 0 }} transition={{ duration: 1.6, repeat: Infinity, delay: 0.35 }} className={`absolute inset-0 rounded-full border-2 ${isError ? 'border-[#0369A1]' : 'border-[#00CCFF]'}`} />}
+                {!isError && BURST.map((deg, idx) => (
                   <motion.span key={deg} initial={{ opacity: 0, scale: 0, x: 0, y: 0 }} animate={{ opacity: [0, 1, 0], scale: [0.4, 1.1, 0.6], x: Math.cos((deg * Math.PI) / 180) * 48, y: Math.sin((deg * Math.PI) / 180) * 48 }} transition={{ delay: 0.4 + (idx % 2) * 0.05, duration: 0.62 }} className="absolute h-2 w-2 rounded-full" style={{ backgroundColor: idx % 2 === 0 ? '#00CCFF' : '#0369A1' }} />
                 ))}
-                <motion.div initial={{ scale: 0.45, opacity: 0 }} animate={{ scale: [0.45, 1.08, 1], opacity: 1 }} transition={{ duration: 0.42 }} className="relative flex h-full w-full items-center justify-center rounded-full border-2 border-[#111111] bg-[#00CCFF] shadow-[0_8px_24px_rgba(3,105,161,0.28)]">
+                <motion.div initial={{ scale: 0.45, opacity: 0 }} animate={{ scale: [0.45, 1.08, 1], opacity: 1 }} transition={{ duration: 0.42 }} className={`relative flex h-full w-full items-center justify-center rounded-full border-2 border-[#111111] shadow-[0_8px_24px_rgba(3,105,161,0.28)] ${isError ? 'bg-[#0369A1]' : 'bg-[#00CCFF]'}`}>
                   <svg viewBox="0 0 76 76" fill="none" className="h-full w-full">
-                    <motion.circle cx="38" cy="38" r="33" stroke="#0369A1" strokeWidth="3" strokeLinecap="round" initial={{ pathLength: 0, rotate: -90 }} animate={{ pathLength: 1, rotate: -90 }} style={{ originX: '38px', originY: '38px' }} transition={{ duration: 0.42 }} />
-                    <motion.path d="M23 39.5L33.5 50L54 27.5" stroke="#111111" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: 1, opacity: 1 }} transition={{ delay: 0.24, duration: 0.42 }} />
+                    <motion.circle cx="38" cy="38" r="33" stroke={isError ? '#00CCFF' : '#0369A1'} strokeWidth="3" strokeLinecap="round" initial={{ pathLength: 0, rotate: -90 }} animate={{ pathLength: 1, rotate: -90 }} style={{ originX: '38px', originY: '38px' }} transition={{ duration: 0.42 }} />
+                    {isError ? (
+                      <>
+                        <motion.path d="M27 27L49 49" stroke="#FFFFFF" strokeWidth="6" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.2, duration: 0.28 }} />
+                        <motion.path d="M49 27L27 49" stroke="#FFFFFF" strokeWidth="6" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.34, duration: 0.28 }} />
+                      </>
+                    ) : (
+                      <motion.path d="M23 39.5L33.5 50L54 27.5" stroke="#111111" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: 1, opacity: 1 }} transition={{ delay: 0.24, duration: 0.42 }} />
+                    )}
                   </svg>
                 </motion.div>
               </div>
-              {badge && <span className="font-mono-tabular mt-3.5 inline-flex items-center gap-1.5 rounded-full border border-[#0369A1]/40 bg-[#E0F2FE] px-3 py-1 text-[10px] font-extrabold text-[#0369A1] uppercase"><Sparkles className="h-3 w-3" />{badge}</span>}
+              {badge && <span className={`font-mono-tabular mt-3.5 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-extrabold uppercase ${isError ? 'border-[#111111] bg-[#0369A1] text-white' : 'border-[#0369A1]/40 bg-[#E0F2FE] text-[#0369A1]'}`}><Sparkles className="h-3 w-3" />{badge}</span>}
               <h2 className="mt-3 text-xl font-extrabold">{title}</h2>
               {subtitle && <p className="mt-1 max-w-sm text-xs text-[#52525B]">{subtitle}</p>}
             </div>

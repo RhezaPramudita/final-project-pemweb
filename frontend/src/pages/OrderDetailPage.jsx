@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Check, CheckCircle2, ChevronDown, Clock, Copy, ShoppingBag, Wallet } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, Clock, Copy, ShoppingBag, Wallet } from 'lucide-react';
 import {
   api, ACTION_CONFIG, STATUS_CONFIG, MERCHANT_QRIS_INFO,
   formatDateTime, formatPaymentMethod, formatRupiah, getGameVisualMeta, useFeedback,
@@ -28,6 +28,9 @@ export default function OrderDetailPage() {
   const [detailsOpen, setDetailsOpen] = useState(true);
   const [remainingSec, setRemainingSec] = useState(null);
   const [successOpen, setSuccessOpen] = useState(false);
+  const [mismatch, setMismatch] = useState(null);
+  const [mismatchOpen, setMismatchOpen] = useState(false);
+  const lastMismatchIdRef = useRef('');
 
   const [pendingAction, setPendingAction] = useState(null);
   const [actionNote, setActionNote] = useState('');
@@ -57,11 +60,31 @@ export default function OrderDetailPage() {
 
   useEffect(() => {
     if (!order || !['MENUNGGU', 'DIPROSES'].includes(order.status)) return undefined;
-    const onFocus = () => fetchOrder({ silent: true });
+    const checkQrisMismatch = async () => {
+      if (!isBuyer) return;
+      try {
+        const qrisHost = `${window.location.protocol}//${window.location.hostname}:3002`;
+        const res = await fetch(`${qrisHost}/api/status`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const createdMs = new Date(order.createdAt).getTime();
+        const hit = (data.events || []).find(
+          (ev) => ev.status === 'NO_MATCHING_ORDER' && Number(ev.amount) > 0 && new Date(ev.timestamp).getTime() >= createdMs
+        );
+        if (hit && hit.id !== lastMismatchIdRef.current) {
+          lastMismatchIdRef.current = hit.id;
+          setMismatch(hit);
+          setMismatchOpen(true);
+        }
+      } catch {
+        // QRIS listener sedang tidak aktif — abaikan tanpa mengganggu halaman
+      }
+    };
+    const onFocus = () => { fetchOrder({ silent: true }); checkQrisMismatch(); };
     window.addEventListener('focus', onFocus);
-    const poll = window.setInterval(() => fetchOrder({ silent: true }), 3000);
+    const poll = window.setInterval(() => { fetchOrder({ silent: true }); checkQrisMismatch(); }, 3000);
     return () => { window.removeEventListener('focus', onFocus); window.clearInterval(poll); };
-  }, [order, fetchOrder]);
+  }, [order, isBuyer, fetchOrder]);
 
   useEffect(() => {
     if (!order?.status) return;
@@ -139,7 +162,12 @@ export default function OrderDetailPage() {
       { title: 'Pembayaran', desc: isWaiting ? 'Silakan lakukan pembayaran QRIS' : isDone ? 'Pembayaran terverifikasi' : 'Pembayaran dibatalkan', state: isWaiting ? 'active' : isDone ? 'done' : 'cancel', icon: Wallet },
       { title: isCancelled ? 'Dibatalkan' : 'Transaksi Selesai', desc: isDone ? 'Top-up selesai dikirim' : isCancelled ? 'Pesanan dibatalkan' : 'Menunggu pembayaran', state: isDone ? 'done' : isCancelled ? 'cancel' : 'idle', icon: CheckCircle2 },
     ];
-    const waText = encodeURIComponent(`Halo Admin MADTPEDIA, saya sudah bayar QRIS untuk invoice ${order.kodePesanan} (${formatRupiah(order.totalHarga)}).`);
+    const waText = encodeURIComponent(
+      mismatch
+        ? `Halo Admin MADTPEDIA, saya salah transfer nominal QRIS untuk invoice ${order.kodePesanan}. Tagihan ${formatRupiah(order.totalHarga)}, tetapi yang terkirim ${formatRupiah(mismatch.amount)}. Mohon bantuannya.`
+        : `Halo Admin MADTPEDIA, saya sudah bayar QRIS untuk invoice ${order.kodePesanan} (${formatRupiah(order.totalHarga)}).`
+    );
+    const mismatchDiff = mismatch ? Number(mismatch.amount) - Number(order.totalHarga) : 0;
 
     return wrap(
       <div className="mx-auto max-w-[1200px] px-4 py-6 sm:px-6 lg:px-8">
@@ -248,7 +276,35 @@ export default function OrderDetailPage() {
               </dl>
 
               {isWaiting ? (
-                <QrisPaymentCard order={order} waHref={`https://wa.me/?text=${waText}`} onRefreshStatus={() => fetchOrder()} onToast={setToast} />
+                <>
+                  {mismatch && (
+                    <div role="alert" className="mt-5 rounded-[14px] border-2 border-[#111111] bg-[#F0FBFF] p-4 shadow-[3px_3px_0_#0369A1]">
+                      <div className="flex items-start gap-3">
+                        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border-2 border-[#111111] bg-[#0369A1] text-white">
+                          <AlertTriangle className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0 flex-1 text-left">
+                          <p className="text-xs font-extrabold text-[#0369A1] uppercase">Pembayaran Tidak Sesuai Invoice</p>
+                          <p className="mt-1 text-xs leading-relaxed text-[#111111]">
+                            Dana masuk <strong className="font-mono-tabular">{formatRupiah(mismatch.amount)}</strong>, tidak cocok dengan tagihan{' '}
+                            <strong className="font-mono-tabular text-[#0369A1]">{formatRupiah(order.totalHarga)}</strong>{' '}
+                            ({mismatchDiff < 0 ? `kurang ${formatRupiah(Math.abs(mismatchDiff))}` : `lebih ${formatRupiah(mismatchDiff)}`}).
+                            Silakan ulangi pembayaran dengan nominal persis sesuai invoice.
+                          </p>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <button type="button" onClick={() => setMismatch(null)} className="min-h-[34px] rounded-[8px] border-2 border-[#111111] bg-[#00CCFF] px-3 text-[11px] font-extrabold text-[#111111]">
+                              Ulangi Pembayaran
+                            </button>
+                            <button type="button" onClick={() => setMismatchOpen(true)} className="min-h-[34px] rounded-[8px] border-2 border-[#0369A1] bg-white px-3 text-[11px] font-extrabold text-[#0369A1]">
+                              Detail Selisih
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  <QrisPaymentCard order={order} waHref={`https://wa.me/?text=${waText}`} onRefreshStatus={() => fetchOrder()} onToast={setToast} />
+                </>
               ) : isDone ? (
                 <div className="mt-6 rounded-[14px] border-2 border-[#0369A1] bg-[#F0FBFF] p-6 text-center">
                   <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#111111] bg-[#00CCFF] shadow-[2px_2px_0_#111111]"><Check className="h-8 w-8" strokeWidth={3} /></div>
@@ -270,6 +326,29 @@ export default function OrderDetailPage() {
             </div>
           </div>
         </div>
+
+        {/* Shared Payment Mismatch Error Pop-Up */}
+        <CelebrationModal
+          open={mismatchOpen && Boolean(mismatch)}
+          variant="error"
+          badge="INVOICE TIDAK SESUAI"
+          title="Nominal Pembayaran Tidak Sesuai!"
+          subtitle="Pembayaran yang diterima tidak cocok dengan tagihan invoice. Silakan lakukan pembayaran ulang dengan nominal persis sesuai tagihan."
+          rows={mismatch ? [
+            { label: 'Nomor Invoice', value: order.kodePesanan, mono: true },
+            { label: 'Tagihan Seharusnya', value: formatRupiah(order.totalHarga), mono: true, accent: true },
+            { label: 'Nominal Diterima', value: formatRupiah(mismatch.amount), mono: true },
+            { label: 'Selisih', value: mismatchDiff < 0 ? `Kurang ${formatRupiah(Math.abs(mismatchDiff))}` : `Lebih ${formatRupiah(mismatchDiff)}`, mono: true },
+            { label: 'Status Pesanan', value: 'Menunggu Pembayaran Ulang' },
+          ] : []}
+          totalLabel="Nominal Wajib Dibayar"
+          totalValue={formatRupiah(order.totalHarga)}
+          primaryLabel="Ulangi Pembayaran"
+          onPrimary={() => { setMismatchOpen(false); setToast(`Silakan bayar ulang tepat ${formatRupiah(order.totalHarga)} via QRIS.`); }}
+          secondaryLabel="Hubungi Admin (WA)"
+          onSecondary={() => window.open(`https://wa.me/?text=${waText}`, '_blank', 'noopener,noreferrer')}
+          onClose={() => setMismatchOpen(false)}
+        />
 
         {/* Shared Payment Success Pop-Up */}
         <CelebrationModal
