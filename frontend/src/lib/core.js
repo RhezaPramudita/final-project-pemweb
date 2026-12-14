@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
+// [FITUR] Nomor WhatsApp CS & konfigurasi QRIS Statis Asli (AZFAR TAMBAL BAN)
+export const CS_WHATSAPP_NUMBER = '6281230816631';
+export const CS_WHATSAPP_DISPLAY = '0812-3081-6631';
+
 export const MERCHANT_QRIS_INFO = {
   name: 'AZFAR TAMBAL BAN',
   city: 'JEMBER',
@@ -9,6 +13,7 @@ export const MERCHANT_QRIS_INFO = {
   staticImageUrl: '/qris-madtpedia.jpg',
 };
 
+// [FITUR] Unduh gambar QRIS Statis & cetak/simpan Invoice ke PDF
 export function downloadStaticQrisPoster(kodePesanan) {
   const link = document.createElement('a');
   link.href = MERCHANT_QRIS_INFO.staticImageUrl;
@@ -18,7 +23,57 @@ export function downloadStaticQrisPoster(kodePesanan) {
   document.body.removeChild(link);
 }
 
-// --- API CLIENT ---
+const escHtml = (v) => String(v ?? '-').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function downloadInvoicePdf(order) {
+  if (!order) return;
+  const statusLabel = STATUS_CONFIG[order.status]?.titleCase || order.status || '-';
+  const rows = (order.items || []).map((it) => `
+    <tr>
+      <td><strong>${escHtml(it.produk?.nama || '-')}</strong><br/><span class="muted">${escHtml(it.produk?.game?.nama || '')}</span></td>
+      <td class="mono">${escHtml(it.gameUserId)}${it.gameZoneId ? ` (${escHtml(it.gameZoneId)})` : ''}</td>
+      <td class="mono center">${Number(it.jumlah || 0)}x</td>
+      <td class="mono right">${escHtml(formatRupiah(it.subtotal))}</td>
+    </tr>`).join('');
+  const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"/><title>Invoice-${escHtml(order.kodePesanan)}</title>
+  <style>
+    @page{size:A4;margin:16mm}*{box-sizing:border-box}body{font-family:system-ui,-apple-system,sans-serif;color:#111;margin:0;padding:24px;background:#fff}
+    .sheet{max-width:720px;margin:0 auto;border:2px solid #111;border-radius:14px;overflow:hidden}
+    .head{background:#0369A1;color:#fff;padding:20px 24px;display:flex;justify-content:space-between;align-items:center}
+    .brand{font-size:20px;font-weight:900;letter-spacing:.04em}.sub{font-size:11px;color:#7DD3FC;margin-top:2px}
+    .badge{background:#00CCFF;color:#111;font-weight:800;font-size:11px;padding:6px 12px;border-radius:999px;text-transform:uppercase}
+    .body{padding:22px 24px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px;margin-bottom:20px;font-size:12px}
+    .lbl{color:#52525B;font-size:10px;text-transform:uppercase;font-weight:700}.val{font-weight:700;margin-top:2px}
+    table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
+    th{background:#111;color:#fff;text-align:left;padding:9px 10px;font-size:10px;text-transform:uppercase}
+    td{padding:10px;border-bottom:1px solid #E4E4E7;vertical-align:top}.muted{color:#52525B;font-size:11px}
+    .mono{font-family:ui-monospace,Consolas,monospace}.center{text-align:center}.right{text-align:right}
+    .total{margin-top:18px;display:flex;justify-content:space-between;align-items:center;background:#F0FBFF;border:2px solid #0369A1;border-radius:10px;padding:14px 16px}
+    .total strong{font-size:18px;color:#0369A1}.foot{margin-top:18px;font-size:11px;color:#52525B;text-align:center}
+    @media print{body{padding:0}.sheet{border:1.5px solid #111}}
+  </style></head><body><div class="sheet">
+    <div class="head"><div><div class="brand">MADTPEDIA STORE</div><div class="sub">INVOICE TOP-UP GAME RESMI</div></div><span class="badge">${escHtml(statusLabel)}</span></div>
+    <div class="body">
+      <div class="grid">
+        <div><div class="lbl">Nomor Invoice</div><div class="val mono">${escHtml(order.kodePesanan)}</div></div>
+        <div><div class="lbl">Tanggal Transaksi</div><div class="val mono">${escHtml(formatDateTime(order.createdAt))}</div></div>
+        <div><div class="lbl">Nama Pembeli</div><div class="val">${escHtml(order.namaPembeli)}</div></div>
+        <div><div class="lbl">Kontak Pembeli</div><div class="val mono">${escHtml(order.kontakPembeli)}</div></div>
+        <div><div class="lbl">Metode Pembayaran</div><div class="val">${escHtml(formatPaymentMethod(order.metodeBayar))}</div></div>
+        <div><div class="lbl">Penerima QRIS</div><div class="val mono">${escHtml(MERCHANT_QRIS_INFO.name)}</div></div>
+      </div>
+      <table><thead><tr><th>Produk</th><th>Akun Tujuan</th><th class="center">Qty</th><th class="right">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="total"><span><strong>TOTAL PEMBAYARAN</strong></span><strong class="mono">${escHtml(formatRupiah(order.totalHarga))}</strong></div>
+      <div class="foot">Terima kasih telah berbelanja di MADTPEDIA Store · CS WhatsApp: ${CS_WHATSAPP_DISPLAY}</div>
+    </div></div><script>window.onload=function(){window.print();};</script></body></html>`;
+  const win = window.open('', '_blank', 'width=820,height=900');
+  if (!win) return;
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+}
+
+// [FITUR] Koneksi Fetch API terpusat ke Backend Express (GET/POST/PUT/PATCH/DELETE)
 export class ApiError extends Error {
   constructor(status, code, message, details = null) {
     super(message || 'Terjadi kesalahan saat menghubungi server');
@@ -79,7 +134,7 @@ export const api = {
   deleteProduct: (id) => apiRequest(`/api/products/${id}`, { method: 'DELETE' }),
 };
 
-// --- FORMAT & CONFIG ---
+// [FITUR] Konfigurasi status pesanan, peta visual game, & formatter Rupiah/tanggal
 const makeStatus = (label, titleCase, hex, darkText = true, description = label) => ({
   label, shortLabel: label, titleCase, color: hex, bgHex: hex, barColor: hex, dotColorHex: hex,
   textHex: darkText ? '#111111' : '#FFFFFF',
@@ -154,7 +209,7 @@ export function formatCompactDateTime(iso) {
   return `${day} · ${time}`;
 }
 
-// --- SHARED WORKFLOW HOOKS (1 logic shared across screens) ---
+// [FITUR] Shared Hooks bersama (sinkron keranjang sessionStorage, klik-luar/Escape, toast & salin teks)
 export function useSessionState(key, fallback = []) {
   const [value, setValue] = useState(() => {
     try {
@@ -165,29 +220,12 @@ export function useSessionState(key, fallback = []) {
     }
   });
   useEffect(() => {
-    try { window.sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
+    try {
+      window.sessionStorage.setItem(key, JSON.stringify(value));
+      window.dispatchEvent(new CustomEvent('madtpedia-session-sync', { detail: { key } }));
+    } catch { /* ignore */ }
   }, [key, value]);
   return [value, setValue];
-}
-
-export function useAuthSession(storageKey) {
-  const [user, setUser] = useState(() => {
-    try {
-      const parsed = JSON.parse(window.localStorage.getItem(storageKey) || '');
-      return parsed && typeof parsed === 'object' ? parsed : null;
-    } catch {
-      return null;
-    }
-  });
-  const login = useCallback((payload) => {
-    try { window.localStorage.setItem(storageKey, JSON.stringify(payload)); } catch { /* ignore */ }
-    setUser(payload);
-  }, [storageKey]);
-  const logout = useCallback(() => {
-    try { window.localStorage.removeItem(storageKey); } catch { /* ignore */ }
-    setUser(null);
-  }, [storageKey]);
-  return { user, login, logout };
 }
 
 export function useDismiss(ref, open, onClose) {

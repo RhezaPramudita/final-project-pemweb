@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, Clock, Copy, ShoppingBag, Wallet } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, Clock, Copy, FileDown, ShoppingBag, Wallet } from 'lucide-react';
 import {
-  api, ACTION_CONFIG, STATUS_CONFIG, MERCHANT_QRIS_INFO,
-  formatDateTime, formatPaymentMethod, formatRupiah, getGameVisualMeta, useFeedback,
+  api, ACTION_CONFIG, CS_WHATSAPP_NUMBER, STATUS_CONFIG, MERCHANT_QRIS_INFO,
+  downloadInvoicePdf, formatDateTime, formatPaymentMethod, formatRupiah, getGameVisualMeta, useFeedback,
 } from '../lib/core.js';
 import { BuyerNavbar, BuyerFooter, QrisPaymentCard, CelebrationModal } from '../components/Shell.jsx';
 import {
@@ -58,8 +58,11 @@ export default function OrderDetailPage() {
 
   useEffect(() => { const c = new AbortController(); fetchOrder({ signal: c.signal }); return () => c.abort(); }, [fetchOrder]);
 
+  // [FITUR] Auto-polling status pesanan & deteksi Error Case Nominal QRIS Tidak Sesuai (tiap 3 detik)
   useEffect(() => {
-    if (!order || !['MENUNGGU', 'DIPROSES'].includes(order.status)) return undefined;
+    const status = order?.status;
+    const createdAt = order?.createdAt;
+    if (!status || !['MENUNGGU', 'DIPROSES'].includes(status)) return undefined;
     const checkQrisMismatch = async () => {
       if (!isBuyer) return;
       try {
@@ -67,7 +70,7 @@ export default function OrderDetailPage() {
         const res = await fetch(`${qrisHost}/api/status`);
         if (!res.ok) return;
         const data = await res.json();
-        const createdMs = new Date(order.createdAt).getTime();
+        const createdMs = new Date(createdAt).getTime();
         const hit = (data.events || []).find(
           (ev) => ev.status === 'NO_MATCHING_ORDER' && Number(ev.amount) > 0 && new Date(ev.timestamp).getTime() >= createdMs
         );
@@ -84,8 +87,9 @@ export default function OrderDetailPage() {
     window.addEventListener('focus', onFocus);
     const poll = window.setInterval(() => { fetchOrder({ silent: true }); checkQrisMismatch(); }, 3000);
     return () => { window.removeEventListener('focus', onFocus); window.clearInterval(poll); };
-  }, [order, isBuyer, fetchOrder]);
+  }, [order?.status, order?.createdAt, isBuyer, fetchOrder]);
 
+  // [FITUR] Memicu Pop-up Pembayaran Berhasil otomatis saat status berubah jadi SELESAI
   useEffect(() => {
     if (!order?.status) return;
     if (isBuyer && ['MENUNGGU', 'DIPROSES'].includes(prevStatusRef.current) && order.status === 'SELESAI') {
@@ -109,6 +113,7 @@ export default function OrderDetailPage() {
     return `${Math.floor(remainingSec / 3600)} Jam ${Math.floor((remainingSec % 3600) / 60)} Menit ${remainingSec % 60} Detik`;
   }, [remainingSec]);
 
+  // [FITUR] Transisi status pesanan oleh Admin (PATCH /api/orders/:id/status) & hapus pesanan
   const handleTransition = async () => {
     if (!pendingAction || !order) return;
     setSubmitting(true);
@@ -156,6 +161,7 @@ export default function OrderDetailPage() {
   const firstItem = (order.items || [])[0] || null;
   const firstMeta = getGameVisualMeta(firstItem?.produk?.game);
 
+  // [FITUR] Tampilan Invoice Pembeli (QRIS Statis, Unduh PDF, Pop-up Sukses & Error Nominal Salah)
   if (isBuyer) {
     const steps = [
       { title: 'Transaksi Dibuat', desc: 'Transaksi berhasil dibuat', state: 'done', icon: Check },
@@ -173,7 +179,8 @@ export default function OrderDetailPage() {
       <div className="mx-auto max-w-[1200px] px-4 py-6 sm:px-6 lg:px-8">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <Link to="/" className="rolling-link font-mono-tabular text-xs font-bold text-[#0369A1] hover:underline"><RollingText>&lt;- Kembali ke Etalase</RollingText></Link>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <TactileButton variant="primary" size="sm" onClick={() => downloadInvoicePdf(order)}><FileDown className="h-3.5 w-3.5" /><span>Unduh PDF</span></TactileButton>
             <TactileButton variant="secondary" size="sm" onClick={() => copyText('code', order.kodePesanan, 'Nomor invoice')}>{copied === 'code' ? 'Tersalin' : 'Salin Invoice'}</TactileButton>
             <TactileButton variant="secondary" size="sm" disabled={loading} onClick={() => fetchOrder()}>{loading ? 'Memuat...' : 'Cek Status'}</TactileButton>
           </div>
@@ -303,7 +310,7 @@ export default function OrderDetailPage() {
                       </div>
                     </div>
                   )}
-                  <QrisPaymentCard order={order} waHref={`https://wa.me/?text=${waText}`} onRefreshStatus={() => fetchOrder()} onToast={setToast} />
+                  <QrisPaymentCard order={order} waHref={`https://wa.me/${CS_WHATSAPP_NUMBER}?text=${waText}`} onRefreshStatus={() => fetchOrder()} onToast={setToast} />
                 </>
               ) : isDone ? (
                 <div className="mt-6 rounded-[14px] border-2 border-[#0369A1] bg-[#F0FBFF] p-6 text-center">
@@ -311,6 +318,9 @@ export default function OrderDetailPage() {
                   <h2 className="mt-3 text-lg font-extrabold">Pembayaran Diterima &amp; Selesai!</h2>
                   <p className="mt-1 text-xs text-[#52525B]">Pesanan {order.kodePesanan} sudah selesai diproses ke akun tujuanmu.</p>
                   <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+                    <button type="button" onClick={() => downloadInvoicePdf(order)} className="inline-flex min-h-[42px] items-center gap-2 rounded-[10px] border-2 border-[#111111] bg-white px-4 text-xs font-extrabold text-[#111111] hover:bg-[#E0F2FE]">
+                      <FileDown className="h-4 w-4 text-[#0369A1]" /><span>Unduh Invoice PDF</span>
+                    </button>
                     <button type="button" onClick={() => setSuccessOpen(true)} className="min-h-[42px] rounded-[10px] border-2 border-[#0369A1] bg-white px-4 text-xs font-extrabold text-[#0369A1] hover:bg-[#0369A1] hover:text-white">Lihat Pop-Up Bukti</button>
                     <Link to="/" className="inline-flex min-h-[42px] items-center gap-2 rounded-[10px] border-2 border-[#111111] bg-[#00CCFF] px-5 text-xs font-extrabold shadow-[2px_2px_0_#111111] hover:bg-[#7DD3FC]">
                       <ShoppingBag className="h-4 w-4" /><span>Pesan Lagi</span>
@@ -346,7 +356,7 @@ export default function OrderDetailPage() {
           primaryLabel="Ulangi Pembayaran"
           onPrimary={() => { setMismatchOpen(false); setToast(`Silakan bayar ulang tepat ${formatRupiah(order.totalHarga)} via QRIS.`); }}
           secondaryLabel="Hubungi Admin (WA)"
-          onSecondary={() => window.open(`https://wa.me/?text=${waText}`, '_blank', 'noopener,noreferrer')}
+          onSecondary={() => window.open(`https://wa.me/${CS_WHATSAPP_NUMBER}?text=${waText}`, '_blank', 'noopener,noreferrer')}
           onClose={() => setMismatchOpen(false)}
         />
 
@@ -375,7 +385,7 @@ export default function OrderDetailPage() {
     );
   }
 
-  // ADMIN ORDER DETAIL VIEW
+  // [FITUR] Tampilan Detail Pesanan Admin (Rincian Item, Tombol Aksi Status, & Timeline LogPesanan)
   const allowedActions = order.allowedActions || [];
   const canDelete = ['MENUNGGU', 'DIBATALKAN'].includes(order.status);
   const actMeta = pendingAction ? ACTION_CONFIG[pendingAction] : null;
@@ -384,7 +394,8 @@ export default function OrderDetailPage() {
     <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <Link to="/admin/orders" className="rolling-link font-mono-tabular text-xs font-bold text-[#0369A1] hover:underline"><RollingText>&lt;- Daftar Pesanan</RollingText></Link>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <TactileButton variant="primary" size="sm" onClick={() => downloadInvoicePdf(order)}><FileDown className="h-3.5 w-3.5" /><span>Unduh PDF</span></TactileButton>
           <TactileButton variant="secondary" size="sm" onClick={() => copyText('code', order.kodePesanan, 'Kode pesanan')}>{copied === 'code' ? 'Tersalin' : 'Salin Kode'}</TactileButton>
           <TactileButton variant="secondary" size="sm" disabled={loading} onClick={() => fetchOrder()}>{loading ? 'Memuat...' : 'Muat Ulang'}</TactileButton>
         </div>

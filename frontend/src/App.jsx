@@ -10,6 +10,7 @@ import AdminDashboardPage from './pages/AdminDashboardPage.jsx';
 import AdminOrdersPage from './pages/AdminOrdersPage.jsx';
 import AdminCatalogPage from './pages/AdminCatalogPage.jsx';
 
+// [FITUR] Daftar rute halaman Pembeli (/, /topup/:slug, /orders/:id) & Admin (/admin/*)
 const APP_ROUTES = [
   { path: '/', Component: StorefrontPage },
   { path: '/topup/:slug', Component: GameTopupPage },

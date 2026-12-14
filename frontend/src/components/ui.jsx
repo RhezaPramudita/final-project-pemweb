@@ -1,10 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useScroll, useSpring } from 'framer-motion';
-import { X } from 'lucide-react';
 import { GAME_LOGO_MAP, STATUS_CONFIG, resolveGameLogoKey, useDismiss } from '../lib/core.js';
 
-// --- 1. POOL WINDOW ---
+// [FITUR] Komponen UI bersama (PoolWindow, TactileButton, StatusBadge, GameLogo, PoolSelect) dipakai Toko & Admin
 const LIGHT_G = { grip: 'bg-[#111111]/45', box: 'border-[#111111] bg-white', dot: 'bg-[#111111]' };
 const DARK_G = { grip: 'bg-white/35', box: 'border-white bg-[#0369A1]', dot: 'bg-[#00CCFF]' };
 const WIN_TONES = {
@@ -130,7 +129,7 @@ export function PoolSelect({ id, ariaLabel, value, onChange, options = [], place
   );
 }
 
-// --- 5. STATES & ALERTS ---
+// [FITUR] Komponen state wajib UI: LoadingState, EmptyState, ErrorAlert (validasi API), & ToastBanner
 export function LoadingState({ variant = 'page', label = 'MEMUAT DATA...' }) {
   if (variant === 'cards') {
     return (
@@ -246,7 +245,7 @@ export function ScrollProgressBar() {
   return <motion.div aria-hidden="true" style={{ scaleX, transformOrigin: '0% 50%' }} className="pointer-events-none h-[2px] w-full bg-[#00CCFF]" />;
 }
 
-// --- 7. HERO ORBIT LOGO & PAGE TRANSITION ---
+// [FITUR] Animasi Orbit Logo Hero & Tirai Transisi Halaman MADTPEDIA
 const FACES = [
   { src: '/orbit/face-1.png', tilt: -35, phase: 0 },
   { src: '/orbit/face-3.png', tilt: -35, phase: Math.PI },
@@ -336,58 +335,6 @@ export function PageTransitionCurtain({ enabled = true }) {
           <span className="font-display mt-3 text-xl text-[#0369A1]">MADTPEDIA</span>
           <span className="font-mono-tabular mt-1 rounded bg-[#111111] px-2.5 py-0.5 text-[10px] font-extrabold text-[#00CCFF]">{st.label}</span>
         </motion.div>
-      </div>
-    </div>
-  );
-}
-
-// --- 8. SHARED AUTH MODAL ---
-export function AuthModal({ open, mode = 'buyer', initialTab = 'masuk', onClose, onSuccess }) {
-  const isAdmin = mode === 'admin';
-  const [tab, setTab] = useState(initialTab);
-  const [form, setForm] = useState({ name: '', identity: '', password: '' });
-  const [msg, setMsg] = useState(null);
-  const dialogRef = useRef(null);
-  useDismiss(dialogRef, open, onClose);
-
-  useEffect(() => { if (open) { setTab(initialTab); setMsg(null); setForm((p) => ({ ...p, password: '' })); } }, [open, initialTab]);
-  if (!open) return null;
-
-  const isMasuk = isAdmin || tab === 'masuk';
-  const inputCls = 'mt-1.5 h-11 w-full rounded-[8px] border-2 border-[#111111] bg-[#F7FAFF] px-3.5 text-sm font-semibold focus:border-[#0369A1] focus:bg-white focus:outline-none';
-
-  const submit = (e) => {
-    e.preventDefault();
-    if (!isMasuk && form.name.trim().length < 2) return setMsg({ err: true, text: 'Nama minimal 2 karakter.' });
-    if (!form.identity.trim()) return setMsg({ err: true, text: 'Email / username wajib diisi.' });
-    if (form.password.length < 6) return setMsg({ err: true, text: 'Kata sandi minimal 6 karakter.' });
-    const display = isMasuk ? form.identity.trim().split('@')[0] : form.name.trim();
-    onSuccess({ name: display, identity: form.identity.trim(), loggedInAt: new Date().toISOString() });
-    setMsg({ err: false, text: 'Berhasil masuk!' });
-    window.setTimeout(onClose, 450);
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/60 p-4 backdrop-blur-[2px]">
-      <div ref={dialogRef} role="dialog" aria-modal="true" className="w-full max-w-md overflow-hidden rounded-[16px] border-2 border-[#111111] bg-white text-[#111111] shadow-[6px_6px_0_#00CCFF]">
-        <div className="flex items-center justify-between border-b-2 border-[#111111] bg-[#111111] px-5 py-4 text-white">
-          <h2 className="font-display text-base">{isAdmin ? 'LOGIN ADMIN' : isMasuk ? 'MASUK MADTPEDIA' : 'DAFTAR MADTPEDIA'}</h2>
-          <button type="button" onClick={onClose} aria-label="Tutup" className="flex h-8 w-8 items-center justify-center rounded-[6px] border border-[#3F3F46] bg-[#1A1A1D] hover:text-[#00CCFF]"><X className="h-4 w-4" /></button>
-        </div>
-        <form onSubmit={submit} className="space-y-4 p-5 sm:p-6" noValidate>
-          {!isAdmin && (
-            <div className="grid grid-cols-2 gap-2 rounded-[10px] border-2 border-[#111111] bg-[#F4F4F5] p-1">
-              {[['masuk', 'Masuk'], ['daftar', 'Daftar']].map(([k, l]) => (
-                <button key={k} type="button" onClick={() => { setTab(k); setMsg(null); }} className={`min-h-[38px] rounded-[7px] text-xs font-extrabold ${tab === k ? 'bg-[#00CCFF]' : 'text-[#52525B]'}`}>{l}</button>
-              ))}
-            </div>
-          )}
-          {!isMasuk && <div><label htmlFor="auth-name" className="block text-xs font-extrabold">Nama Lengkap</label><input id="auth-name" type="text" value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} placeholder="Masukkan nama" className={inputCls} /></div>}
-          <div><label htmlFor="auth-identity" className="block text-xs font-extrabold">{isAdmin ? 'Username / Email Admin' : 'Email / No. WhatsApp'}</label><input id="auth-identity" type="text" value={form.identity} onChange={(e) => setForm((p) => ({ ...p, identity: e.target.value }))} placeholder="admin@madtpedia.id" className={inputCls} /></div>
-          <div><label htmlFor="auth-password" className="block text-xs font-extrabold">Kata Sandi</label><input id="auth-password" type="password" value={form.password} onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))} placeholder="Minimal 6 karakter" className={inputCls} /></div>
-          <button type="submit" className="tactile-btn min-h-[46px] w-full rounded-[8px] border-2 border-[#111111] bg-[#00CCFF] text-sm font-extrabold shadow-[3px_3px_0_#111111] hover:bg-[#7DD3FC]">{isMasuk ? 'Masuk' : 'Daftar Sekarang'}</button>
-          {msg && <p className={`rounded-[8px] border-2 px-3 py-2 text-center text-xs font-bold ${msg.err ? 'border-[#111111] bg-[#111111] text-[#7DD3FC]' : 'border-[#0369A1] bg-[#F0FBFF] text-[#0369A1]'}`}>{msg.text}</p>}
-        </form>
       </div>
     </div>
   );
