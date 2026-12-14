@@ -17,13 +17,7 @@ import {
 import { AnimatedNumber, ToyStamp } from '../components/admin/DarioDecor.jsx';
 
 const REFRESH_INTERVAL_SEC = 10;
-const STATUS_DISPLAY_ORDER = ['SELESAI', 'MENUNGGU', 'DIBATALKAN'];
-const STATUS_FILTER_OPTIONS = [
-  { value: '', label: 'Status: Semua' },
-  { value: 'MENUNGGU', label: 'Status: Menunggu Pembayaran' },
-  { value: 'SELESAI', label: 'Status: Selesai' },
-  { value: 'DIBATALKAN', label: 'Status: Dibatalkan' },
-];
+const STATUS_DISPLAY_ORDER = ['MENUNGGU', 'DIPROSES', 'SELESAI', 'DIBATALKAN', 'REFUND'];
 const SCOREBOARD_BAR_COLORS = ['#00CCFF', '#0369A1', '#38BDF8', '#7DD3FC'];
 
 export default function AdminDashboardPage() {
@@ -31,10 +25,7 @@ export default function AdminDashboardPage() {
 
   const [searchInput, setSearchInput] = useState(() => searchParams.get('search') || '');
   const [debouncedSearch, setDebouncedSearch] = useState(() => searchParams.get('search') || '');
-  const [statusFilter, setStatusFilter] = useState(() => {
-    const raw = searchParams.get('status') || '';
-    return STATUS_DISPLAY_ORDER.includes(raw) ? raw : '';
-  });
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') || '');
   const [gameFilter, setGameFilter] = useState(() => searchParams.get('gameId') || '');
 
   const [options, setOptions] = useState({ games: [], statuses: [], paymentMethods: [] });
@@ -144,29 +135,27 @@ export default function AdminDashboardPage() {
   const byStatusRaw = summary?.byStatus || [];
   const byGame = summary?.byGame || [];
 
-  // Map strictly to 3 statuses: SELESAI, MENUNGGU (Menunggu Pembayaran), DIBATALKAN
+  // Tampilkan 5 status asli dari backend tanpa penggabungan bucket
+  const statusOrder = useMemo(
+    () => (options.statuses.length ? options.statuses.map((s) => s.value) : STATUS_DISPLAY_ORDER),
+    [options.statuses]
+  );
+
   const byStatus = useMemo(() => {
-    const buckets = {
-      SELESAI: { status: 'SELESAI', jumlahPesanan: 0, totalNominal: 0 },
-      MENUNGGU: { status: 'MENUNGGU', jumlahPesanan: 0, totalNominal: 0 },
-      DIBATALKAN: { status: 'DIBATALKAN', jumlahPesanan: 0, totalNominal: 0 },
-    };
-    for (const row of byStatusRaw) {
-      const targetKey =
-        row.status === 'SELESAI'
-          ? 'SELESAI'
-          : row.status === 'DIBATALKAN' || row.status === 'REFUND'
-            ? 'DIBATALKAN'
-            : 'MENUNGGU';
-      buckets[targetKey].jumlahPesanan += Number(row.jumlahPesanan || 0);
-      buckets[targetKey].totalNominal += Number(row.totalNominal || 0);
-    }
-    return STATUS_DISPLAY_ORDER.map((st) => buckets[st]);
-  }, [byStatusRaw]);
+    const map = new Map(
+      byStatusRaw.map((row) => [
+        row.status,
+        {
+          status: row.status,
+          jumlahPesanan: Number(row.jumlahPesanan || 0),
+          totalNominal: Number(row.totalNominal || 0),
+        },
+      ])
+    );
+    return statusOrder.map((st) => map.get(st) || { status: st, jumlahPesanan: 0, totalNominal: 0 });
+  }, [byStatusRaw, statusOrder]);
 
   const selesaiRow = byStatus.find((s) => s.status === 'SELESAI');
-  const menungguRow = byStatus.find((s) => s.status === 'MENUNGGU');
-  const dibatalkanRow = byStatus.find((s) => s.status === 'DIBATALKAN');
 
   const totalDisplayedOrders = useMemo(
     () => byStatus.reduce((sum, r) => sum + r.jumlahPesanan, 0),
@@ -246,61 +235,32 @@ export default function AdminDashboardPage() {
                   </ToyStamp>
                 </div>
 
-                {/* 3-Status Clickable Strip: Menunggu Pembayaran · Selesai · Dibatalkan */}
-                <div className="grid grid-cols-1 divide-y divide-[#27272A] border-t-2 border-[#27272A] bg-[#161618] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-                  <button
-                    type="button"
-                    onClick={() => toggleStatusFilter('MENUNGGU')}
-                    className={`focus-on-dark p-4 text-left transition-colors sm:px-6 ${
-                      statusFilter === 'MENUNGGU' ? 'bg-[#0369A1]/35' : 'hover:bg-[#1E1E22]'
-                    }`}
-                  >
-                    <p className="font-mono-tabular text-[10.5px] font-bold tracking-[0.08em] text-[#A1A1AA] uppercase">
-                      MENUNGGU PEMBAYARAN
-                    </p>
-                    <p className="font-display mt-1.5 text-xl leading-tight text-[#7DD3FC]">
-                      {formatNumber(menungguRow?.jumlahPesanan ?? 0)} PESANAN
-                    </p>
-                    <p className="font-mono-tabular mt-1 text-xs font-semibold text-[#D4D4D8]">
-                      {formatRupiah(menungguRow?.totalNominal ?? 0)}
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => toggleStatusFilter('SELESAI')}
-                    className={`focus-on-dark p-4 text-left transition-colors sm:px-6 ${
-                      statusFilter === 'SELESAI' ? 'bg-[#0369A1]/35' : 'hover:bg-[#1E1E22]'
-                    }`}
-                  >
-                    <p className="font-mono-tabular text-[10.5px] font-bold tracking-[0.08em] text-[#A1A1AA] uppercase">
-                      SELESAI
-                    </p>
-                    <p className="font-display mt-1.5 text-xl leading-tight text-[#00CCFF]">
-                      {formatNumber(selesaiRow?.jumlahPesanan ?? 0)} PESANAN
-                    </p>
-                    <p className="font-mono-tabular mt-1 text-xs font-semibold text-[#D4D4D8]">
-                      {formatRupiah(selesaiRow?.totalNominal ?? 0)}
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => toggleStatusFilter('DIBATALKAN')}
-                    className={`focus-on-dark p-4 text-left transition-colors sm:px-6 ${
-                      statusFilter === 'DIBATALKAN' ? 'bg-[#0369A1]/35' : 'hover:bg-[#1E1E22]'
-                    }`}
-                  >
-                    <p className="font-mono-tabular text-[10.5px] font-bold tracking-[0.08em] text-[#A1A1AA] uppercase">
-                      DIBATALKAN
-                    </p>
-                    <p className="font-display mt-1.5 text-xl leading-tight text-[#38BDF8]">
-                      {formatNumber(dibatalkanRow?.jumlahPesanan ?? 0)} PESANAN
-                    </p>
-                    <p className="font-mono-tabular mt-1 text-xs font-semibold text-[#D4D4D8]">
-                      {formatRupiah(dibatalkanRow?.totalNominal ?? 0)}
-                    </p>
-                  </button>
+                {/* 5-Status Clickable Strip (1-to-1 with backend options.statuses) */}
+                <div className="grid grid-cols-2 divide-y divide-[#27272A] border-t-2 border-[#27272A] bg-[#161618] sm:grid-cols-5 sm:divide-x sm:divide-y-0">
+                  {byStatus.map((row) => {
+                    const cfg = STATUS_CONFIG[row.status];
+                    const active = statusFilter === row.status;
+                    return (
+                      <button
+                        key={row.status}
+                        type="button"
+                        onClick={() => toggleStatusFilter(row.status)}
+                        className={`focus-on-dark p-4 text-left transition-colors sm:px-5 ${
+                          active ? 'bg-[#0369A1]/35' : 'hover:bg-[#1E1E22]'
+                        }`}
+                      >
+                        <p className="font-mono-tabular text-[10.5px] font-bold tracking-[0.08em] text-[#A1A1AA] uppercase">
+                          {cfg?.label || row.status}
+                        </p>
+                        <p className="font-display mt-1.5 text-lg leading-tight text-[#00CCFF] sm:text-xl">
+                          {formatNumber(row.jumlahPesanan)} PESANAN
+                        </p>
+                        <p className="font-mono-tabular mt-1 text-xs font-semibold text-[#D4D4D8]">
+                          {formatRupiah(row.totalNominal)}
+                        </p>
+                      </button>
+                    );
+                  })}
                 </div>
               </PoolWindow>
             </HeroTilt3D>
@@ -343,8 +303,14 @@ export default function AdminDashboardPage() {
                     ariaLabel="Filter status pesanan"
                     value={statusFilter}
                     onChange={setStatusFilter}
-                    className="w-full lg:w-56"
-                    options={STATUS_FILTER_OPTIONS}
+                    className="w-full lg:w-52"
+                    options={[
+                      { value: '', label: 'Status: Semua' },
+                      ...options.statuses.map((s) => ({
+                        value: s.value,
+                        label: `Status: ${s.label}`,
+                      })),
+                    ]}
                   />
 
                   <PoolSelect

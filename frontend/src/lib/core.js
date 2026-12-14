@@ -143,21 +143,22 @@ const makeStatus = (label, titleCase, hex, darkText = true, description = label)
   description,
 });
 
-const CANCELLED = makeStatus('DIBATALKAN', 'Dibatalkan', '#0369A1', false, 'Pesanan dibatalkan');
-
 export const STATUS_CONFIG = {
-  MENUNGGU: makeStatus('MENUNGGU PEMBAYARAN', 'Menunggu Pembayaran', '#7DD3FC', true, 'Menunggu pembayaran'),
-  DIPROSES: makeStatus('MENUNGGU PEMBAYARAN', 'Menunggu Pembayaran', '#38BDF8', true, 'Menunggu konfirmasi'),
+  MENUNGGU: makeStatus('MENUNGGU', 'Menunggu', '#7DD3FC', true, 'Menunggu pembayaran'),
+  DIPROSES: makeStatus('DIPROSES', 'Diproses', '#38BDF8', true, 'Sedang diproses'),
   SELESAI: makeStatus('SELESAI', 'Selesai', '#00CCFF', true, 'Pesanan selesai'),
-  DIBATALKAN: CANCELLED,
-  REFUND: CANCELLED,
+  DIBATALKAN: makeStatus('DIBATALKAN', 'Dibatalkan', '#0369A1', false, 'Pesanan dibatalkan'),
+  REFUND: makeStatus('REFUND', 'Refund', '#111111', false, 'Pesanan di-refund'),
 };
 
 export const PAYMENT_LABELS = { QRIS: 'QRIS', TRANSFER_BANK: 'Transfer', EWALLET: 'E-Wallet' };
 
-const DONE_ACT = { label: 'Selesaikan Pesanan', confirmTitle: 'Selesaikan pesanan ini?', confirmDesc: 'Status pesanan diubah menjadi Selesai.', tone: 'cyan' };
-const CANCEL_ACT = { label: 'Batalkan', confirmTitle: 'Batalkan pesanan ini?', confirmDesc: 'Status pesanan diubah menjadi Dibatalkan.', tone: 'danger' };
-export const ACTION_CONFIG = { PROSES: DONE_ACT, SELESAI: { ...DONE_ACT, label: 'Tandai Selesai' }, BATALKAN: CANCEL_ACT, REFUND: CANCEL_ACT };
+export const ACTION_CONFIG = {
+  PROSES: { label: 'Proses Pesanan', confirmTitle: 'Proses pesanan ini?', confirmDesc: 'Status berubah ke Diproses dan stok semua item dikurangi secara atomik.', tone: 'cyan' },
+  SELESAI: { label: 'Tandai Selesai', confirmTitle: 'Selesaikan pesanan ini?', confirmDesc: 'Status pesanan diubah menjadi Selesai (status final).', tone: 'cyan' },
+  BATALKAN: { label: 'Batalkan', confirmTitle: 'Batalkan pesanan ini?', confirmDesc: 'Status pesanan diubah menjadi Dibatalkan (stok tidak berubah).', tone: 'danger' },
+  REFUND: { label: 'Refund & Pulihkan Stok', confirmTitle: 'Refund pesanan ini?', confirmDesc: 'Status berubah ke Refund dan stok semua item dikembalikan secara atomik.', tone: 'danger' },
+};
 
 export const GAME_LOGO_MAP = {
   VALO: { key: 'VALO', src: '/logos/valorant.png', banner: '/store-art/bg-valorant.webp', cardArt: '/store-art/game-valorant.jpg', publisher: 'Riot Games', genre: 'FPS', hot: true, alt: 'Logo Valorant', bg: '#FFFFFF', accent: '#0369A1', chromeTone: 'blue', eventTitle: 'Snowfall Bundle' },

@@ -118,13 +118,10 @@ export default function OrderDetailPage() {
     if (!pendingAction || !order) return;
     setSubmitting(true);
     try {
-      let res;
-      if (pendingAction === 'PROSES') {
-        await api.transitionOrderStatus(order.id, { action: 'PROSES', keterangan: actionNote.trim() || undefined });
-        res = await api.transitionOrderStatus(order.id, { action: 'SELESAI', keterangan: actionNote.trim() || undefined });
-      } else {
-        res = await api.transitionOrderStatus(order.id, { action: pendingAction, keterangan: actionNote.trim() || undefined });
-      }
+      const res = await api.transitionOrderStatus(order.id, {
+        action: pendingAction,
+        keterangan: actionNote.trim() || undefined,
+      });
       setOrder(res.data);
       setToast(`Status diubah menjadi ${STATUS_CONFIG[res.data.status]?.titleCase || res.data.status}.`);
       setPendingAction(null);
@@ -155,9 +152,11 @@ export default function OrderDetailPage() {
   if (!order && error) return wrap(<div className="mx-auto max-w-[1440px] space-y-4 px-4 py-8"><Link to="/" className="font-mono-tabular text-xs font-bold text-[#0369A1] hover:underline">&lt;- Kembali</Link><ErrorAlert error={error} onRetry={() => fetchOrder()} /></div>);
   if (!order) return wrap(<div className="mx-auto max-w-[1440px] px-4 py-8"><LoadingState label="MEMUAT DETAIL PESANAN..." /></div>);
 
-  const isWaiting = ['MENUNGGU', 'DIPROSES'].includes(order.status);
+  const isWaiting = order.status === 'MENUNGGU';
+  const isProcessing = order.status === 'DIPROSES';
   const isDone = order.status === 'SELESAI';
-  const isCancelled = order.status === 'DIBATALKAN' || order.status === 'REFUND';
+  const isRefund = order.status === 'REFUND';
+  const isCancelled = order.status === 'DIBATALKAN' || isRefund;
   const firstItem = (order.items || [])[0] || null;
   const firstMeta = getGameVisualMeta(firstItem?.produk?.game);
 
@@ -165,8 +164,8 @@ export default function OrderDetailPage() {
   if (isBuyer) {
     const steps = [
       { title: 'Transaksi Dibuat', desc: 'Transaksi berhasil dibuat', state: 'done', icon: Check },
-      { title: 'Pembayaran', desc: isWaiting ? 'Silakan lakukan pembayaran QRIS' : isDone ? 'Pembayaran terverifikasi' : 'Pembayaran dibatalkan', state: isWaiting ? 'active' : isDone ? 'done' : 'cancel', icon: Wallet },
-      { title: isCancelled ? 'Dibatalkan' : 'Transaksi Selesai', desc: isDone ? 'Top-up selesai dikirim' : isCancelled ? 'Pesanan dibatalkan' : 'Menunggu pembayaran', state: isDone ? 'done' : isCancelled ? 'cancel' : 'idle', icon: CheckCircle2 },
+      { title: 'Pembayaran', desc: isWaiting ? 'Silakan lakukan pembayaran QRIS' : isProcessing ? 'Pesanan sedang diproses' : isDone ? 'Pembayaran terverifikasi' : isRefund ? 'Dana di-refund' : 'Pembayaran dibatalkan', state: isWaiting || isProcessing ? 'active' : isDone ? 'done' : 'cancel', icon: Wallet },
+      { title: isRefund ? 'Refund' : isCancelled ? 'Dibatalkan' : 'Transaksi Selesai', desc: isDone ? 'Top-up selesai dikirim' : isProcessing ? 'Sedang dikirim ke akunmu' : isRefund ? 'Pesanan di-refund' : isCancelled ? 'Pesanan dibatalkan' : 'Menunggu pembayaran', state: isDone ? 'done' : isCancelled ? 'cancel' : 'idle', icon: CheckCircle2 },
     ];
     const waText = encodeURIComponent(
       mismatch
@@ -312,6 +311,12 @@ export default function OrderDetailPage() {
                   )}
                   <QrisPaymentCard order={order} waHref={`https://wa.me/${CS_WHATSAPP_NUMBER}?text=${waText}`} onRefreshStatus={() => fetchOrder()} onToast={setToast} />
                 </>
+              ) : isProcessing ? (
+                <div className="mt-6 rounded-[14px] border-2 border-[#0369A1] bg-[#F0FBFF] p-6 text-center">
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#111111] bg-[#38BDF8] shadow-[2px_2px_0_#111111]"><Clock className="h-7 w-7" /></div>
+                  <h2 className="mt-3 text-lg font-extrabold">Pesanan Sedang Diproses</h2>
+                  <p className="mt-1 text-xs text-[#52525B]">Pembayaran diterima. Admin sedang menyelesaikan pengiriman top-up untuk {order.kodePesanan}.</p>
+                </div>
               ) : isDone ? (
                 <div className="mt-6 rounded-[14px] border-2 border-[#0369A1] bg-[#F0FBFF] p-6 text-center">
                   <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#111111] bg-[#00CCFF] shadow-[2px_2px_0_#111111]"><Check className="h-8 w-8" strokeWidth={3} /></div>
@@ -329,7 +334,7 @@ export default function OrderDetailPage() {
                 </div>
               ) : (
                 <div className="mt-6 rounded-[14px] border-2 border-[#0369A1] bg-[#F7FAFF] p-6 text-center">
-                  <h2 className="text-lg font-extrabold">Pesanan Dibatalkan</h2>
+                  <h2 className="text-lg font-extrabold">{isRefund ? 'Pesanan Di-Refund' : 'Pesanan Dibatalkan'}</h2>
                   <Link to="/" className="mt-4 inline-flex min-h-[42px] items-center rounded-[10px] border-2 border-[#111111] bg-[#00CCFF] px-5 text-xs font-extrabold">Kembali ke Etalase</Link>
                 </div>
               )}
