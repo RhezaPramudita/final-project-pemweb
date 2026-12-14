@@ -7,6 +7,7 @@ import { GameLogo, ErrorAlert, LoadingState, EmptyState, ToastBanner } from '../
 
 const CART_KEY = 'madtpedia_store_cart_v1';
 const RECENT_KEY = 'madtpedia_recent_orders_v1';
+// [FITUR] Konfigurasi kolom ID Akun dinamis per game (MLBB, Valorant, Genshin, Free Fire)
 const ACCOUNT_FIELDS = {
   MLBB: { uid: 'User ID', uidPh: 'Masukkan User ID', zone: 'Server', zonePh: 'Masukkan Server', hasZone: true },
   VALO: { uid: 'Riot ID', uidPh: 'Contoh: Nama#TAG', zone: 'Region (Opsional)', zonePh: 'AP / SG', hasZone: true },
@@ -109,6 +110,7 @@ export default function GameTopupPage() {
     return () => c.abort();
   }, [gameId]);
 
+  useEffect(() => { setProdSearch(searchParams.get('q') || ''); }, [searchParams]);
   useEffect(() => { if (hash === '#checkout' && !loadingInit) checkoutRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [hash, loadingInit]);
 
   const visibleProducts = useMemo(() => {
@@ -125,6 +127,7 @@ export default function GameTopupPage() {
   const setAccField = (k, v) => setAccounts((prev) => ({ ...prev, [gameId]: { ...account, [k]: v } }));
   const clampQty = (v) => setQty(Math.max(1, Math.min(99, Math.floor(Number(v) || 1))));
 
+  // [FITUR] Tambah & ubah item Keranjang Multi-Game (tersimpan di sessionStorage)
   const addToCart = () => {
     if (!selectedProd) return setError('Pilih nominal paket terlebih dahulu.');
     const uid = account.uid.trim();
@@ -142,6 +145,7 @@ export default function GameTopupPage() {
   const updateCart = (id, delta) =>
     setCart((prev) => prev.flatMap((i) => (i.produkId !== id ? [i] : i.jumlah + delta <= 0 ? [] : [{ ...i, jumlah: Math.min(99, i.jumlah + delta) }])));
 
+  // [FITUR] Validasi form 5 langkah & buka Pop-up Konfirmasi Buat Pesanan
   const openConfirmModal = (e) => {
     e.preventDefault();
     setError(null);
@@ -170,6 +174,7 @@ export default function GameTopupPage() {
     setDraft({ nama: nama.trim(), kontak: kontak.trim(), metode, payLabel, catatan: catatan.trim() || undefined, items, total: summaryTotal, ...preview });
   };
 
+  // [FITUR] Kirim pesanan multi-item ke Backend (POST /api/orders) lalu arahkan ke halaman Invoice
   const confirmCreateOrder = async () => {
     if (!draft || !termsOk || submitting) return;
     setSubmitting(true);
@@ -230,22 +235,6 @@ export default function GameTopupPage() {
                       <h1 className="font-display mt-1 text-xl uppercase sm:text-3xl">{game.nama}</h1>
                       <p className="mt-0.5 text-sm font-semibold text-[#52525B]">{visual.publisher}</p>
                     </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {activeGames.map((g) => {
-                      const active = String(g.id) === gameId;
-                      return (
-                        <button
-                          key={g.id} type="button" onClick={() => { setProdSearch(''); navigate(`/topup/${g.slug || g.id}`); }}
-                          className={`inline-flex min-h-[40px] items-center gap-2 rounded-[10px] border-2 px-3 text-xs font-bold ${
-                            active ? 'border-[#111111] bg-[#00CCFF] shadow-[2px_2px_0_#111111]' : 'border-[#D4D4D8] bg-[#F7FAFF] text-[#3F3F46] hover:border-[#0369A1]'
-                          }`}
-                        >
-                          <GameLogo code={g.kode} name={g.nama} size="xs" shadow={false} /><span>{g.nama}</span>
-                        </button>
-                      );
-                    })}
                   </div>
                 </div>
               </div>

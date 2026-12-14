@@ -34,7 +34,7 @@ function SaleRibbon({ reverse, paused, className }) {
 export default function StorefrontPage() {
   const navigate = useNavigate();
   const { hash } = useLocation();
-  const refs = { promo: useRef(null), catalog: useRef(null), track: useRef(null), about: useRef(null) };
+  const refs = { promo: useRef(null), catalog: useRef(null), track: useRef(null) };
 
   const [options, setOptions] = useState({ games: [], paymentMethods: [] });
   const [products, setProducts] = useState([]);
@@ -65,6 +65,7 @@ export default function StorefrontPage() {
 
   const genres = useMemo(() => ['ALL', ...new Set(activeGames.map((g) => getGameVisualMeta(g).genre))], [activeGames]);
 
+  // [FITUR] Filter katalog berdasarkan genre & kata kunci pencarian
   const catalogGames = useMemo(() => {
     const q = search.trim().toLowerCase();
     return activeGames.filter((g) => {
@@ -83,6 +84,7 @@ export default function StorefrontPage() {
 
   const openGame = useCallback((g) => g && navigate(`/topup/${g.slug || g.id}`), [navigate]);
 
+  // [FITUR] Ambil daftar game & produk aktif dari Backend (/api/options & /api/products)
   const loadData = useCallback(async (signal) => {
     setLoading(true);
     setInitError(null);
@@ -105,10 +107,11 @@ export default function StorefrontPage() {
 
   useEffect(() => {
     if (loading || !hash) return;
-    const map = { '#promo': ['promo', 'topup'], '#katalog': ['catalog', 'catalog'], '#lacak-pesanan': ['track', 'track'], '#tentang': ['about', 'about'] };
+    const map = { '#promo': ['promo', 'topup'], '#katalog': ['catalog', 'catalog'], '#lacak-pesanan': ['track', 'track'] };
     if (map[hash]) window.setTimeout(() => jumpTo(map[hash][0], map[hash][1]), 80);
   }, [loading, hash, jumpTo]);
 
+  // [FITUR] Lacak pesanan pembeli berdasarkan kode invoice (GET /api/orders/:kode)
   const handleTrack = async (e) => {
     e.preventDefault();
     const code = trackCode.trim();
@@ -337,40 +340,16 @@ export default function StorefrontPage() {
               </form>
             </PoolWindow>
           </section>
-
-          {/* 5. TENTANG MADTPEDIA */}
-          <section id="tentang" ref={refs.about} className="px-4 pt-6 sm:px-6 lg:px-7">
-            <div className="relative mx-auto max-w-[1384px] overflow-hidden rounded-t-[28px] border-x-2 border-t-2 border-[#111111] bg-white px-4 py-12 sm:px-10 sm:py-20">
-              {[
-                'top-20 left-[12%] h-32 w-32 rotate-[18deg] bg-[#00CCFF]',
-                'bottom-12 left-[16%] h-28 w-28 rotate-[28deg] bg-[#38BDF8]',
-                'right-[12%] bottom-10 h-36 w-36 -rotate-[16deg] bg-[#0369A1]',
-              ].map((cls, i) => (
-                <div key={i} aria-hidden="true" className={`pointer-events-none absolute hidden rounded-[22px] border-2 border-[#111111] shadow-[4px_4px_0_#111111] md:block ${cls}`} />
-              ))}
-              <div className="relative z-10 mx-auto max-w-3xl text-center">
-                <h2 className="font-display text-xl sm:text-3xl">TENTANG MADTPEDIA</h2>
-                <div className="mt-6 rounded-[20px] border-2 border-[#111111] bg-[#F4F4F5]/95 p-2 shadow-[5px_5px_0_#111111]">
-                  <div className="rounded-[14px] border border-[#E4E4E7] bg-white px-5 py-6 sm:px-10 sm:py-10">
-                    <p className="text-xs leading-relaxed font-medium text-[#3F3F46] sm:text-base">
-                      MADTPEDIA Store adalah etalase top-up game multi-item yang cepat, aman, dan transparan. Pilih paket Mobile Legends, Valorant, Genshin Impact, dan Free Fire dalam satu keranjang checkout, bayar lewat QRIS, Transfer Bank, atau E-Wallet, lalu pantau status pesananmu langsung.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
         </div>
       )}
 
       <BuyerFooter
-        games={activeGames} paymentMethods={options.paymentMethods}
+        games={activeGames}
         onSelectGame={(id) => openGame(activeGames.find((g) => String(g.id) === String(id)))}
         onJumpTopup={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         onJumpPromo={() => jumpTo('promo', 'topup')}
         onJumpCatalog={() => jumpTo('catalog', 'catalog')}
         onJumpTrack={() => jumpTo('track', 'track')}
-        onJumpAbout={() => jumpTo('about', 'about')}
       />
     </div>
   );

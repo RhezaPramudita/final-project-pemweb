@@ -2,24 +2,22 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  ArrowUpRight, Check, Copy, Download, FileSearch, LogIn, LogOut, Menu, MessageCircle,
-  Radio, RefreshCw, Search, ShoppingBag, Sparkles, Ticket, User, UserPlus, X,
+  ArrowUpRight, Check, Copy, Download, FileSearch, Headphones, Menu, MessageCircle,
+  Radio, RefreshCw, Search, ShoppingBag, Sparkles, X,
 } from 'lucide-react';
 import {
-  MERCHANT_QRIS_INFO, api, downloadStaticQrisPoster, formatRupiah, getGameVisualMeta,
-  useAuthSession, useDismiss, useFeedback,
+  CS_WHATSAPP_DISPLAY, CS_WHATSAPP_NUMBER, MERCHANT_QRIS_INFO, api, downloadStaticQrisPoster,
+  formatRupiah, getGameVisualMeta, useDismiss, useFeedback,
 } from '../lib/core.js';
-import { AuthModal, GameLogo, RollingText, ScrollProgressBar } from './ui.jsx';
+import { GameLogo, RollingText, ScrollProgressBar } from './ui.jsx';
 
-const BUYER_AUTH_KEY = 'madtpedia_buyer_user_v1';
-const ADMIN_AUTH_KEY = 'madtpedia_admin_user_v1';
 const ADMIN_NAV = [
   { to: '/admin', label: 'Dashboard', end: true },
   { to: '/admin/orders', label: 'Pesanan', end: false },
   { to: '/admin/catalog', label: 'Katalog', end: false },
 ];
 
-// --- 1. SEARCH BOX ---
+// [FITUR] Pencarian instan game & paket top-up (filter lokal di memori)
 function SearchBox({ inputId, value, onChange, games, products, onPickGame, onPickProduct, onEnterFallback }) {
   const wrapRef = useRef(null);
   const [open, setOpen] = useState(false);
@@ -101,18 +99,37 @@ function NavAction({ to, onClick, active, mobile, icon: Icon, label }) {
   return onClick ? <button type="button" onClick={onClick} className={cls}>{inner}</button> : <Link to={to} className={cls}>{inner}</Link>;
 }
 
-// --- 2. BUYER NAVBAR ---
-export function BuyerNavbar({ activeTab = 'topup', searchQuery = '', onSearchChange, onSearchSubmit, searchGames, searchProducts, cartCount = 0, onJumpTopup, onJumpTrack, onJumpCart }) {
+// [FITUR] Navbar Pembeli (responsif desktop/HP) + Dropdown Detail Keranjang real-time
+const CART_KEY = 'madtpedia_store_cart_v1';
+const readCart = () => {
+  try {
+    const parsed = JSON.parse(window.sessionStorage.getItem(CART_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+export function BuyerNavbar({ activeTab = 'topup', searchQuery = '', onSearchChange, onSearchSubmit, searchGames, searchProducts, cartCount, onJumpTopup, onJumpTrack, onJumpCart }) {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [cartItems, setCartItems] = useState(readCart);
   const [localSearch, setLocalSearch] = useState('');
   const [fallback, setFallback] = useState({ games: [], products: [] });
-  const [authModal, setAuthModal] = useState({ open: false, tab: 'masuk' });
-  const { user, login, logout } = useAuthSession(BUYER_AUTH_KEY);
+  const cartRef = useRef(null);
+  useDismiss(cartRef, cartOpen, () => setCartOpen(false));
 
   const query = onSearchChange ? searchQuery : localSearch;
   const setQuery = onSearchChange || setLocalSearch;
+
+  useEffect(() => {
+    const sync = (e) => { if (!e?.detail?.key || e.detail.key === CART_KEY) setCartItems(readCart()); };
+    window.addEventListener('madtpedia-session-sync', sync);
+    window.addEventListener('storage', sync);
+    return () => { window.removeEventListener('madtpedia-session-sync', sync); window.removeEventListener('storage', sync); };
+  }, []);
 
   useEffect(() => {
     if (Array.isArray(searchGames) && Array.isArray(searchProducts)) return undefined;
@@ -124,7 +141,17 @@ export function BuyerNavbar({ activeTab = 'topup', searchQuery = '', onSearchCha
 
   const games = Array.isArray(searchGames) ? searchGames : fallback.games;
   const products = Array.isArray(searchProducts) ? searchProducts : fallback.products;
-  const closeMenus = () => { setMobileOpen(false); setMobileSearchOpen(false); };
+  const liveUnits = useMemo(() => cartItems.reduce((s, i) => s + Number(i.jumlah || 0), 0), [cartItems]);
+  const liveTotal = useMemo(() => cartItems.reduce((s, i) => s + Number(i.harga || 0) * Number(i.jumlah || 0), 0), [cartItems]);
+  const badgeCount = typeof cartCount === 'number' ? cartCount : liveUnits;
+
+  const closeMenus = () => { setMobileOpen(false); setMobileSearchOpen(false); setCartOpen(false); };
+  const goCheckout = () => {
+    closeMenus();
+    if (onJumpCart) return onJumpCart();
+    const target = games.find((g) => String(g.kode).toUpperCase() === String(cartItems[0]?.kodeGame || '').toUpperCase()) || games[0];
+    navigate(target ? `/topup/${target.slug || target.id}#checkout` : '/#katalog');
+  };
   const pickGame = (g) => { closeMenus(); setQuery(''); navigate(`/topup/${g.slug || g.id}`); };
   const pickProd = (g, p) => { closeMenus(); setQuery(''); navigate(`/topup/${g.slug || g.id}?q=${encodeURIComponent(p.nama)}`); };
   const isTopup = activeTab === 'topup' || activeTab === 'catalog';
@@ -148,16 +175,61 @@ export function BuyerNavbar({ activeTab = 'topup', searchQuery = '', onSearchCha
         </div>
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          {onJumpCart ? (
-            <button type="button" onClick={onJumpCart} className="tactile-btn hidden min-h-[44px] items-center gap-2 rounded-[6px] border-2 border-white bg-[#00CCFF] px-4 text-xs font-extrabold text-[#111111] shadow-[3px_3px_0_#0369A1] hover:bg-[#7DD3FC] md:inline-flex">
+          <div ref={cartRef} className="relative hidden md:block">
+            <button
+              type="button"
+              aria-expanded={cartOpen}
+              onClick={() => { setCartItems(readCart()); setCartOpen((v) => !v); }}
+              className="tactile-btn inline-flex min-h-[44px] items-center gap-2 rounded-[6px] border-2 border-white bg-[#00CCFF] px-4 text-xs font-extrabold text-[#111111] shadow-[3px_3px_0_#0369A1] hover:bg-[#7DD3FC]"
+            >
               <ShoppingBag className="h-4 w-4" /><span>Keranjang</span>
-              <span className="font-mono-tabular rounded-[4px] bg-[#111111] px-1.5 py-0.5 text-[11px] font-bold text-[#00CCFF]">{cartCount}</span>
+              <span className="font-mono-tabular rounded-[4px] bg-[#111111] px-1.5 py-0.5 text-[11px] font-bold text-[#00CCFF]">{badgeCount}</span>
             </button>
-          ) : (
-            <Link to="/" className="tactile-btn hidden min-h-[44px] items-center gap-2 rounded-[6px] border-2 border-white bg-[#00CCFF] px-4 text-xs font-extrabold text-[#111111] shadow-[3px_3px_0_#0369A1] md:inline-flex">
-              <ShoppingBag className="h-4 w-4" /><span>Belanja Lagi</span>
-            </Link>
-          )}
+            {cartOpen && (
+              <div className="absolute right-0 z-50 mt-2 w-[340px] overflow-hidden rounded-[12px] border-2 border-[#111111] bg-white text-[#111111] shadow-[5px_5px_0_#00CCFF]">
+                <div className="flex items-center justify-between border-b-2 border-[#111111] bg-[#00CCFF] px-4 py-2 font-mono-tabular text-[11px] font-extrabold uppercase">
+                  <span>Keranjang Pembelian</span>
+                  <span>{liveUnits} Item</span>
+                </div>
+                {cartItems.length === 0 ? (
+                  <div className="p-5 text-center">
+                    <p className="text-xs font-bold text-[#52525B]">Keranjang masih kosong.</p>
+                    <button type="button" onClick={() => { closeMenus(); navigate('/#katalog'); }} className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-[8px] border-2 border-[#111111] bg-[#00CCFF] px-4 text-xs font-extrabold shadow-[2px_2px_0_#111111] hover:bg-[#7DD3FC]">
+                      <ShoppingBag className="h-3.5 w-3.5" /><span>Pilih Game</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="p-3">
+                    <ul className="max-h-[240px] space-y-2 overflow-y-auto pr-0.5">
+                      {cartItems.map((item) => (
+                        <li key={item.produkId} className="flex items-center justify-between gap-2.5 rounded-[8px] border border-[#E4E4E7] bg-[#F7FAFF] p-2.5">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <GameLogo code={item.kodeGame} name={item.namaGame} size="xs" shadow={false} />
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-extrabold">{item.namaProduk}</p>
+                              <p className="font-mono-tabular truncate text-[10.5px] text-[#52525B]">
+                                {item.namaGame} · {item.jumlah}x · ID {item.gameUserId}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="font-mono-tabular shrink-0 text-xs font-extrabold text-[#0369A1]">
+                            {formatRupiah(Number(item.harga || 0) * Number(item.jumlah || 0))}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="mt-3 flex items-center justify-between border-t-2 border-[#E4E4E7] pt-2.5 text-xs">
+                      <span className="font-bold text-[#52525B]">Total</span>
+                      <span className="font-mono-tabular text-sm font-extrabold text-[#0369A1]">{formatRupiah(liveTotal)}</span>
+                    </div>
+                    <button type="button" onClick={goCheckout} className="mt-3 inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-[8px] border-2 border-[#111111] bg-[#00CCFF] text-xs font-extrabold shadow-[2px_2px_0_#111111] hover:bg-[#7DD3FC]">
+                      <ShoppingBag className="h-3.5 w-3.5" /><span>Lanjut Checkout</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
           <button type="button" aria-label="Pencarian" onClick={() => { setMobileSearchOpen((v) => !v); setMobileOpen(false); }} className={`flex h-10 w-10 items-center justify-center rounded-[8px] border md:hidden ${mobileSearchOpen ? 'border-[#00CCFF] bg-[#00CCFF] text-[#111111]' : 'border-[#3F3F46] bg-[#1A1A1D] text-[#00CCFF]'}`}>
             {mobileSearchOpen ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
           </button>
@@ -179,19 +251,6 @@ export function BuyerNavbar({ activeTab = 'topup', searchQuery = '', onSearchCha
             <NavAction to="/#katalog" onClick={onJumpTopup ? () => { closeMenus(); onJumpTopup(); } : null} active={isTopup} icon={ShoppingBag} label="Topup" />
             <NavAction to="/#lacak-pesanan" onClick={onJumpTrack ? () => { closeMenus(); onJumpTrack(); } : null} active={isTrack} icon={FileSearch} label="Cek Transaksi" />
           </nav>
-          <div className="flex h-full items-center gap-6">
-            {user ? (
-              <>
-                <span className="inline-flex items-center gap-2 rounded-[6px] border border-[#00CCFF]/50 bg-[#1A1A1D] px-3 py-1 text-xs font-bold text-[#00CCFF]"><User className="h-3.5 w-3.5" /><span className="max-w-[140px] truncate">{user.name}</span></span>
-                <button type="button" onClick={logout} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#D4D4D8] hover:text-[#00CCFF]"><LogOut className="h-3.5 w-3.5" /><span>Keluar</span></button>
-              </>
-            ) : (
-              <>
-                <button type="button" onClick={() => setAuthModal({ open: true, tab: 'masuk' })} className="flex h-full items-center gap-2 text-[13.5px] font-semibold hover:text-[#00CCFF]"><LogIn className="h-4 w-4 text-[#D4D4D8]" /><span>Masuk</span></button>
-                <button type="button" onClick={() => setAuthModal({ open: true, tab: 'daftar' })} className="flex h-full items-center gap-2 text-[13.5px] font-semibold hover:text-[#00CCFF]"><UserPlus className="h-4 w-4 text-[#D4D4D8]" /><span>Daftar</span></button>
-              </>
-            )}
-          </div>
         </div>
       </div>
 
@@ -200,38 +259,21 @@ export function BuyerNavbar({ activeTab = 'topup', searchQuery = '', onSearchCha
           <nav className="flex flex-col gap-1.5">
             <NavAction mobile to="/#katalog" onClick={onJumpTopup ? () => { closeMenus(); onJumpTopup(); } : closeMenus} active={isTopup} icon={ShoppingBag} label="Topup" />
             <NavAction mobile to="/#lacak-pesanan" onClick={onJumpTrack ? () => { closeMenus(); onJumpTrack(); } : closeMenus} active={isTrack} icon={FileSearch} label="Cek Transaksi" />
-            {onJumpCart && cartCount > 0 && (
-              <button type="button" onClick={() => { closeMenus(); onJumpCart(); }} className="flex min-h-[42px] items-center justify-between rounded-[8px] border border-[#00CCFF]/50 bg-[#1A1A1D] px-3 text-xs font-bold text-[#00CCFF]">
-                <span className="flex items-center gap-2.5"><ShoppingBag className="h-4 w-4" /><span>Keranjang</span></span>
-                <span className="font-mono-tabular rounded-[4px] bg-[#00CCFF] px-2 py-0.5 text-[11px] font-extrabold text-[#111111]">{cartCount}</span>
-              </button>
-            )}
-            <div className="mt-2 grid grid-cols-2 gap-2 border-t border-[#27272A] pt-3">
-              {user ? (
-                <>
-                  <span className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-[8px] border border-[#00CCFF]/50 bg-[#1A1A1D] px-3 text-xs font-bold text-[#00CCFF]"><User className="h-3.5 w-3.5" /><span className="truncate">{user.name}</span></span>
-                  <button type="button" onClick={logout} className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-[8px] border border-[#3F3F46] bg-[#1A1A1D] text-xs font-bold">Keluar</button>
-                </>
-              ) : (
-                <>
-                  <button type="button" onClick={() => { closeMenus(); setAuthModal({ open: true, tab: 'masuk' }); }} className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-[8px] border border-[#3F3F46] bg-[#1A1A1D] text-xs font-bold"><LogIn className="h-3.5 w-3.5" /><span>Masuk</span></button>
-                  <button type="button" onClick={() => { closeMenus(); setAuthModal({ open: true, tab: 'daftar' }); }} className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-[8px] bg-[#00CCFF] text-xs font-extrabold text-[#111111]"><UserPlus className="h-3.5 w-3.5" /><span>Daftar</span></button>
-                </>
-              )}
-            </div>
+            <button type="button" onClick={goCheckout} className="flex min-h-[42px] items-center justify-between rounded-[8px] border border-[#00CCFF]/50 bg-[#1A1A1D] px-3 text-xs font-bold text-[#00CCFF]">
+              <span className="flex items-center gap-2.5"><ShoppingBag className="h-4 w-4" /><span>Keranjang</span></span>
+              <span className="font-mono-tabular rounded-[4px] bg-[#00CCFF] px-2 py-0.5 text-[11px] font-extrabold text-[#111111]">{badgeCount}</span>
+            </button>
           </nav>
         </div>
       )}
 
-      <AuthModal open={authModal.open} mode="buyer" initialTab={authModal.tab} onClose={() => setAuthModal((p) => ({ ...p, open: false }))} onSuccess={login} />
       <ScrollProgressBar />
     </header>
   );
 }
 
 // --- 3. BUYER FOOTER ---
-export function BuyerFooter({ games = [], paymentMethods = [], onSelectGame, onJumpTopup, onJumpPromo, onJumpCatalog, onJumpTrack, onJumpAbout }) {
-  const payments = paymentMethods.length ? paymentMethods.map((m) => m.label) : ['QRIS', 'Transfer Bank', 'E-Wallet'];
+export function BuyerFooter({ games = [], onSelectGame, onJumpTopup, onJumpPromo, onJumpCatalog, onJumpTrack }) {
   const listGames = games.length ? games : [
     { id: 'mlbb', nama: 'Mobile Legends', slug: 'mobile-legends' },
     { id: 'valo', nama: 'Valorant', slug: 'valorant' },
@@ -250,7 +292,6 @@ export function BuyerFooter({ games = [], paymentMethods = [], onSelectGame, onJ
               <div><p className="font-display text-lg">MADTPEDIA</p><p className="font-mono-tabular text-[10px] font-bold text-[#00CCFF] uppercase">TOP UP GAME STORE</p></div>
             </div>
             <p className="text-sm text-[#D4D4D8]">Etalase top-up game resmi untuk Mobile Legends, Valorant, Genshin Impact, dan Free Fire dalam satu keranjang checkout.</p>
-            <div className="flex flex-wrap gap-2">{payments.map((l) => <span key={l} className="font-mono-tabular rounded border border-[#3F3F46] bg-[#1A1A1D] px-2.5 py-1 text-[10.5px] font-bold text-[#00CCFF] uppercase">{l}</span>)}</div>
           </div>
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
             <div>
@@ -271,27 +312,77 @@ export function BuyerFooter({ games = [], paymentMethods = [], onSelectGame, onJ
               <h3 className="text-sm font-extrabold text-[#00CCFF]">Bantuan &amp; Info</h3>
               <ul className="mt-3 space-y-2 text-xs text-[#D4D4D8]">
                 <li><Link to="/#lacak-pesanan" onClick={onJumpTrack} className="hover:text-[#00CCFF]">Lacak Status Pesanan</Link></li>
-                <li>{onJumpAbout ? <button type="button" onClick={onJumpAbout} className="hover:text-[#00CCFF]">Tentang MADTPEDIA</button> : <Link to="/#tentang" className="hover:text-[#00CCFF]">Tentang MADTPEDIA</Link>}</li>
               </ul>
             </div>
           </div>
         </div>
-        <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-[#27272A] pt-6 sm:flex-row">
+        <div className="mt-10 border-t border-[#27272A] pt-6">
           <p className="font-mono-tabular text-xs text-[#A1A1AA]">© 2026 MADTPEDIA Store · Etalase Top-Up Game Resmi.</p>
-          <Link to="/#lacak-pesanan" onClick={onJumpTrack} className="madt-grad-brand inline-flex items-center gap-2 rounded-full border-2 border-white px-4 py-2 text-xs font-extrabold text-[#111111]">
-            <Ticket className="h-3.5 w-3.5" /><span>Lacak Status Pesanan</span>
-          </Link>
         </div>
       </div>
+      <FloatingChatCS />
     </footer>
+  );
+}
+
+// [FITUR] Widget Floating CHAT CS pojok kanan bawah -> WhatsApp 0812-3081-6631
+function FloatingChatCS() {
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef(null);
+  useDismiss(boxRef, open, () => setOpen(false));
+  const waHref = `https://wa.me/${CS_WHATSAPP_NUMBER}?text=${encodeURIComponent('Halo CS MADTPEDIA, saya butuh bantuan terkait pesanan top-up.')}`;
+
+  return (
+    <div ref={boxRef} className="fixed right-4 bottom-20 z-40 flex flex-col items-end sm:right-6 sm:bottom-6">
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: 10, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+            transition={{ duration: 0.16 }}
+            className="mb-2.5 w-[240px] overflow-hidden rounded-[12px] border-2 border-[#111111] bg-[#18181B] text-white shadow-[5px_5px_0_#00CCFF]"
+          >
+            <div className="flex items-center justify-between border-b border-[#27272A] bg-[#0369A1] px-4 py-2.5">
+              <span className="text-xs font-extrabold tracking-wide uppercase">Chat CS</span>
+              <button type="button" onClick={() => setOpen(false)} aria-label="Tutup Chat CS" className="text-white/80 hover:text-white">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="p-2">
+              <a
+                href={waHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setOpen(false)}
+                className="group flex items-center gap-3 rounded-[8px] bg-[#27272A] px-3 py-2.5 text-left transition-colors hover:bg-[#00CCFF] hover:text-[#111111]"
+              >
+                <MessageCircle className="h-4 w-4 shrink-0 text-[#00CCFF] group-hover:text-[#111111]" />
+                <div className="min-w-0">
+                  <span className="block text-xs font-extrabold">Chat WhatsApp</span>
+                  <span className="font-mono-tabular block text-[10.5px] opacity-80">{CS_WHATSAPP_DISPLAY}</span>
+                </div>
+              </a>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] border-2 border-[#111111] bg-[#00CCFF] px-4 py-2 text-xs font-extrabold tracking-wide text-[#111111] uppercase shadow-[3px_3px_0_#111111] transition-transform hover:-translate-y-0.5 hover:bg-[#7DD3FC]"
+      >
+        <Headphones className="h-4 w-4" />
+        <span>CHAT CS</span>
+      </button>
+    </div>
   );
 }
 
 // --- 4. ADMIN NAVBAR ---
 export function AdminNavbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [loginOpen, setLoginOpen] = useState(false);
-  const { user, login, logout } = useAuthSession(ADMIN_AUTH_KEY);
   const { pathname } = useLocation();
   const reduced = useReducedMotion();
   useEffect(() => setMobileOpen(false), [pathname]);
@@ -299,63 +390,45 @@ export function AdminNavbar() {
   const isAct = (item) => (item.to === '/admin/orders' && pathname.startsWith('/orders/')) || (item.end ? pathname === item.to : pathname.startsWith(item.to));
 
   return (
-    <>
-      <header className="sticky top-0 z-40 border-b-2 border-[#111111] bg-[#111111] text-white">
-        <div className="mx-auto flex h-[70px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-4 lg:gap-7">
-            <Link to="/admin" className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-[8px] border-2 border-[#00CCFF] bg-[#1A1A1D] p-1.5 shadow-[2px_2px_0_#00CCFF]">
-                <img src="/logos/madtpedia-logo.png" alt="MADTPEDIA" className="h-full w-full object-contain" />
-              </span>
-              <span className="font-display text-xl sm:text-2xl">MADTPEDIA</span>
-              <span className="font-mono-tabular hidden rounded-[3px] bg-[#00CCFF] px-2 py-0.5 text-[10px] font-extrabold text-[#111111] sm:inline-block">ADMIN</span>
-            </Link>
-            <nav className="hidden items-center gap-2 md:flex">
-              {ADMIN_NAV.map((item) => {
-                const active = isAct(item);
-                return (
-                  <NavLink key={item.to} to={item.to} end={item.end} className={`rolling-link relative inline-flex h-10 items-center rounded-[6px] px-4 text-xs font-bold ${active ? 'text-[#111111]' : 'border border-[#3F3F46] bg-[#1A1A1D] text-[#E4E4E7] hover:border-[#00CCFF]'}`}>
-                    {active && <motion.span layoutId="madtpedia-nav-active" transition={reduced ? { duration: 0.01 } : { type: 'spring', stiffness: 460, damping: 34 }} className="absolute inset-0 rounded-[6px] border-2 border-white bg-[#00CCFF] shadow-[3px_3px_0_#0369A1]" />}
-                    <span className="relative z-10"><RollingText>{item.label}</RollingText></span>
-                  </NavLink>
-                );
-              })}
-            </nav>
-          </div>
-          <div className="flex items-center gap-3">
-            {user ? (
-              <div className="hidden items-center gap-3 md:flex">
-                <span className="inline-flex items-center gap-2 rounded-[6px] border border-[#00CCFF]/60 bg-[#1A1A1D] px-3 py-1.5 text-xs font-bold text-[#00CCFF]"><User className="h-3.5 w-3.5" />{user.name}</span>
-                <button type="button" onClick={logout} className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[6px] border border-[#3F3F46] bg-[#1A1A1D] px-3 text-xs font-bold hover:border-[#00CCFF]">Keluar</button>
-              </div>
-            ) : (
-              <button type="button" onClick={() => setLoginOpen(true)} className="hidden min-h-[40px] items-center gap-2 rounded-[6px] border-2 border-white bg-[#00CCFF] px-4 text-xs font-extrabold text-[#111111] shadow-[3px_3px_0_#0369A1] hover:bg-[#7DD3FC] md:inline-flex">
-                <LogIn className="h-4 w-4" /><span>Log In</span>
-              </button>
-            )}
-            <button type="button" onClick={() => setMobileOpen((v) => !v)} aria-label="Menu admin" className="flex h-10 w-10 items-center justify-center rounded-[8px] border-2 border-[#00CCFF] bg-[#1A1A1D] text-[#00CCFF] md:hidden">
-              {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
-          </div>
+    <header className="sticky top-0 z-40 border-b-2 border-[#111111] bg-[#111111] text-white">
+      <div className="mx-auto flex h-[70px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center gap-4 lg:gap-7">
+          <Link to="/admin" className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-[8px] border-2 border-[#00CCFF] bg-[#1A1A1D] p-1.5 shadow-[2px_2px_0_#00CCFF]">
+              <img src="/logos/madtpedia-logo.png" alt="MADTPEDIA" className="h-full w-full object-contain" />
+            </span>
+            <span className="font-display text-xl sm:text-2xl">MADTPEDIA</span>
+            <span className="font-mono-tabular hidden rounded-[3px] bg-[#00CCFF] px-2 py-0.5 text-[10px] font-extrabold text-[#111111] sm:inline-block">ADMIN</span>
+          </Link>
+          <nav className="hidden items-center gap-2 md:flex">
+            {ADMIN_NAV.map((item) => {
+              const active = isAct(item);
+              return (
+                <NavLink key={item.to} to={item.to} end={item.end} className={`rolling-link relative inline-flex h-10 items-center rounded-[6px] px-4 text-xs font-bold ${active ? 'text-[#111111]' : 'border border-[#3F3F46] bg-[#1A1A1D] text-[#E4E4E7] hover:border-[#00CCFF]'}`}>
+                  {active && <motion.span layoutId="madtpedia-nav-active" transition={reduced ? { duration: 0.01 } : { type: 'spring', stiffness: 460, damping: 34 }} className="absolute inset-0 rounded-[6px] border-2 border-white bg-[#00CCFF] shadow-[3px_3px_0_#0369A1]" />}
+                  <span className="relative z-10"><RollingText>{item.label}</RollingText></span>
+                </NavLink>
+              );
+            })}
+          </nav>
         </div>
-        {mobileOpen && (
-          <div className="border-t border-[#27272A] bg-[#161618] px-4 py-3.5 md:hidden">
-            <nav className="flex flex-col gap-2">
-              {ADMIN_NAV.map((item) => <Link key={item.to} to={item.to} className={`flex min-h-[42px] items-center rounded-[8px] px-3.5 text-xs font-bold ${isAct(item) ? 'bg-[#00CCFF] text-[#111111]' : 'bg-[#1A1A1D] text-white'}`}>{item.label}</Link>)}
-              <button type="button" onClick={() => (user ? logout() : (setMobileOpen(false), setLoginOpen(true)))} className="mt-1 flex min-h-[42px] items-center justify-center gap-2 rounded-[8px] bg-[#00CCFF] text-xs font-extrabold text-[#111111]">
-                {user ? `Keluar (${user.name})` : 'Log In Admin'}
-              </button>
-            </nav>
-          </div>
-        )}
-        <ScrollProgressBar />
-      </header>
-      <AuthModal open={loginOpen} mode="admin" onClose={() => setLoginOpen(false)} onSuccess={login} />
-    </>
+        <button type="button" onClick={() => setMobileOpen((v) => !v)} aria-label="Menu admin" className="flex h-10 w-10 items-center justify-center rounded-[8px] border-2 border-[#00CCFF] bg-[#1A1A1D] text-[#00CCFF] md:hidden">
+          {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+        </button>
+      </div>
+      {mobileOpen && (
+        <div className="border-t border-[#27272A] bg-[#161618] px-4 py-3.5 md:hidden">
+          <nav className="flex flex-col gap-2">
+            {ADMIN_NAV.map((item) => <Link key={item.to} to={item.to} className={`flex min-h-[42px] items-center rounded-[8px] px-3.5 text-xs font-bold ${isAct(item) ? 'bg-[#00CCFF] text-[#111111]' : 'bg-[#1A1A1D] text-white'}`}>{item.label}</Link>)}
+          </nav>
+        </div>
+      )}
+      <ScrollProgressBar />
+    </header>
   );
 }
 
-// --- 5. STATIC QRIS PAYMENT CARD (AZFAR TAMBAL BAN) ---
+// [FITUR] Kartu Pembayaran QRIS Statis Asli (AZFAR TAMBAL BAN) + unduh QRIS & konfirmasi WA
 export function QrisPaymentCard({ order, waHref, onRefreshStatus, onToast }) {
   const { copiedKey, copy } = useFeedback();
   return (
@@ -388,7 +461,7 @@ export function QrisPaymentCard({ order, waHref, onRefreshStatus, onToast }) {
   );
 }
 
-// --- 6. CELEBRATION MODAL (SHARED BY BUAT PESANAN & PEMBAYARAN BERHASIL) ---
+// [FITUR] Pop-up serbaguna: Konfirmasi Buat Pesanan, Pembayaran Berhasil, & Error Nominal Tidak Sesuai
 const BURST = [0, 45, 90, 135, 180, 225, 270, 315];
 const CONFETTI = [
   { left: '10%', d: 0, dur: 2.6, bg: '#00CCFF', r: 25 }, { left: '24%', d: 0.2, dur: 3.0, bg: '#38BDF8', r: -35 },
