@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowDownRight, ArrowUpRight, Flame, Pause, Play, Search, Sparkle, Ticket } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Flame, Search, Sparkle, Ticket } from 'lucide-react';
 import { api, getGameVisualMeta, useSessionState } from '../lib/core.js';
 import { BuyerNavbar, BuyerFooter } from '../components/Shell.jsx';
 import {
@@ -16,10 +16,10 @@ const ORBIT_POS = [
 const RIBBON_ITEMS = ['WINTER SALE!!', 'MADTPEDIA STORE', 'MULTI-GAME CART', 'TOP UP RESMI', 'WINTER SALE!!', 'PAKET TERMURAH', 'TOP UP INSTAN'];
 const PROMO_PRIORITY = ['MLBB', 'VALO', 'FF', 'GI'];
 
-function SaleRibbon({ reverse, paused, className }) {
+function SaleRibbon({ reverse, className }) {
   return (
     <div aria-hidden="true" className={`madt-grad-brand relative z-10 -mx-8 overflow-hidden border-y-2 border-[#111111] py-2 sm:py-2.5 ${className}`}>
-      <div className={`${reverse ? 'madt-marquee-reverse' : 'madt-marquee-track'} items-center gap-7 ${paused ? 'madt-marquee-paused' : ''}`}>
+      <div className={`${reverse ? 'madt-marquee-reverse' : 'madt-marquee-track'} items-center gap-7`}>
         {[...RIBBON_ITEMS, ...RIBBON_ITEMS, ...RIBBON_ITEMS].map((txt, i) => (
           <span key={i} className="inline-flex shrink-0 items-center gap-7">
             <span className="font-display text-sm tracking-[0.04em] text-[#111111] sm:text-xl">{txt}</span>
@@ -44,7 +44,6 @@ export default function StorefrontPage() {
   const [activeTab, setActiveTab] = useState('topup');
   const [search, setSearch] = useState('');
   const [genre, setGenre] = useState('ALL');
-  const [paused, setPaused] = useState(false);
   const [trackCode, setTrackCode] = useState('');
   const [tracking, setTracking] = useState(false);
 
@@ -82,18 +81,28 @@ export default function StorefrontPage() {
     refs[key]?.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
 
-  const openGame = useCallback((g) => g && navigate(`/topup/${g.slug || g.id}`), [navigate]);
+  const openGame = useCallback(
+    (g) => {
+      if (g) navigate(`/topup/${g.slug || g.id}`);
+    },
+    [navigate]
+  );
 
   // [FITUR] Ambil daftar game & produk aktif dari Backend (/api/options & /api/products)
   const loadData = useCallback(async (signal) => {
     setLoading(true);
     setInitError(null);
     try {
-      const [o, p] = await Promise.all([api.getOptions(signal), api.getProducts({ aktif: 'true' }, signal)]);
+      const [o, p] = await Promise.all([
+        api.getOptions(signal),
+        api.getProducts({ aktif: 'true' }, signal),
+      ]);
       setOptions(o.data || { games: [], paymentMethods: [] });
       setProducts(p.data || []);
     } catch (err) {
-      if (err.name !== 'AbortError') setInitError(err);
+      if (err.name !== 'AbortError') {
+        setInitError(err);
+      }
     } finally {
       setLoading(false);
     }
@@ -107,15 +116,24 @@ export default function StorefrontPage() {
 
   useEffect(() => {
     if (loading || !hash) return;
-    const map = { '#promo': ['promo', 'topup'], '#katalog': ['catalog', 'catalog'], '#lacak-pesanan': ['track', 'track'] };
-    if (map[hash]) window.setTimeout(() => jumpTo(map[hash][0], map[hash][1]), 80);
+    const map = {
+      '#promo': ['promo', 'topup'],
+      '#katalog': ['catalog', 'catalog'],
+      '#lacak-pesanan': ['track', 'track'],
+    };
+    if (map[hash]) {
+      window.setTimeout(() => jumpTo(map[hash][0], map[hash][1]), 80);
+    }
   }, [loading, hash, jumpTo]);
 
   // [FITUR] Lacak pesanan pembeli berdasarkan kode invoice (GET /api/orders/:kode)
   const handleTrack = async (e) => {
     e.preventDefault();
     const code = trackCode.trim();
-    if (!code) return setError('Masukkan kode pesanan (contoh: TOP-20261205-0009).');
+    if (!code) {
+      setError('Masukkan kode pesanan (contoh: TOP-20261205-0009).');
+      return;
+    }
     setTracking(true);
     setError(null);
     try {
@@ -129,9 +147,15 @@ export default function StorefrontPage() {
   };
 
   const openCart = () => {
-    const target = activeGames.find((g) => String(g.kode).toUpperCase() === String(cart[0]?.kodeGame || 'MLBB').toUpperCase()) || activeGames[0];
-    if (target) navigate(`/topup/${target.slug || target.id}#checkout`);
-    else jumpTo('catalog', 'catalog');
+    const firstCode = String(cart[0]?.kodeGame || 'MLBB').toUpperCase();
+    const target =
+      activeGames.find((g) => String(g.kode).toUpperCase() === firstCode) ||
+      activeGames[0];
+    if (target) {
+      navigate(`/topup/${target.slug || target.id}#checkout`);
+    } else {
+      jumpTo('catalog', 'catalog');
+    }
   };
 
   return (
@@ -191,15 +215,12 @@ export default function StorefrontPage() {
                   <span className="font-display text-base sm:text-xl">WINTER SALE!!</span>
                   <ArrowUpRight className="h-4 w-4 sm:h-5 sm:w-5" />
                 </div>
-                <button type="button" onClick={() => setPaused((p) => !p)} aria-label="Jeda atau jalankan promo" className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#111111] bg-white shadow-[2px_2px_0_#111111] hover:bg-[#00CCFF]">
-                  {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-                </button>
               </div>
 
-              <SaleRibbon paused={paused} className="mt-7 -rotate-[1.7deg] sm:mt-8" />
+              <SaleRibbon className="mt-7 -rotate-[1.7deg] sm:mt-8" />
 
               <div className="relative z-10 my-6 overflow-hidden py-2 sm:my-8">
-                <div className={`madt-sale-marquee items-center ${paused ? 'madt-marquee-paused' : ''}`}>
+                <div className="madt-sale-marquee items-center">
                   {[0, 1].map((dup) => (
                     <div key={dup} aria-hidden={dup === 1 || undefined} className="flex shrink-0 items-center gap-4 pr-4 sm:gap-5 sm:pr-5">
                       {promoGames.map((g) => {
@@ -218,7 +239,7 @@ export default function StorefrontPage() {
                 </div>
               </div>
 
-              <SaleRibbon reverse paused={paused} className="rotate-[1.5deg]" />
+              <SaleRibbon reverse className="rotate-[1.5deg]" />
             </section>
           )}
 

@@ -56,13 +56,18 @@ export default function OrderDetailPage() {
     }
   }, [id]);
 
-  useEffect(() => { const c = new AbortController(); fetchOrder({ signal: c.signal }); return () => c.abort(); }, [fetchOrder]);
+  useEffect(() => {
+    const c = new AbortController();
+    fetchOrder({ signal: c.signal });
+    return () => c.abort();
+  }, [fetchOrder]);
 
   // [FITUR] Auto-polling status pesanan & deteksi Error Case Nominal QRIS Tidak Sesuai (tiap 3 detik)
   useEffect(() => {
     const status = order?.status;
     const createdAt = order?.createdAt;
     if (!status || !['MENUNGGU', 'DIPROSES'].includes(status)) return undefined;
+
     const checkQrisMismatch = async () => {
       if (!isBuyer) return;
       try {
@@ -72,7 +77,10 @@ export default function OrderDetailPage() {
         const data = await res.json();
         const createdMs = new Date(createdAt).getTime();
         const hit = (data.events || []).find(
-          (ev) => ev.status === 'NO_MATCHING_ORDER' && Number(ev.amount) > 0 && new Date(ev.timestamp).getTime() >= createdMs
+          (ev) =>
+            ev.status === 'NO_MATCHING_ORDER' &&
+            Number(ev.amount) > 0 &&
+            new Date(ev.timestamp).getTime() >= createdMs
         );
         if (hit && hit.id !== lastMismatchIdRef.current) {
           lastMismatchIdRef.current = hit.id;
@@ -83,10 +91,22 @@ export default function OrderDetailPage() {
         // QRIS listener sedang tidak aktif — abaikan tanpa mengganggu halaman
       }
     };
-    const onFocus = () => { fetchOrder({ silent: true }); checkQrisMismatch(); };
+
+    const onFocus = () => {
+      fetchOrder({ silent: true });
+      checkQrisMismatch();
+    };
+
     window.addEventListener('focus', onFocus);
-    const poll = window.setInterval(() => { fetchOrder({ silent: true }); checkQrisMismatch(); }, 3000);
-    return () => { window.removeEventListener('focus', onFocus); window.clearInterval(poll); };
+    const poll = window.setInterval(() => {
+      fetchOrder({ silent: true });
+      checkQrisMismatch();
+    }, 3000);
+
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.clearInterval(poll);
+    };
   }, [order?.status, order?.createdAt, isBuyer, fetchOrder]);
 
   // [FITUR] Memicu Pop-up Pembayaran Berhasil otomatis saat status berubah jadi SELESAI
@@ -99,7 +119,10 @@ export default function OrderDetailPage() {
   }, [order?.status, isBuyer]);
 
   useEffect(() => {
-    if (!order?.createdAt || !['MENUNGGU', 'DIPROSES'].includes(order.status)) { setRemainingSec(null); return undefined; }
+    if (!order?.createdAt || !['MENUNGGU', 'DIPROSES'].includes(order.status)) {
+      setRemainingSec(null);
+      return undefined;
+    }
     const deadline = new Date(order.createdAt).getTime() + 3 * 3600 * 1000;
     const tick = () => setRemainingSec(Math.max(0, Math.floor((deadline - Date.now()) / 1000)));
     tick();
@@ -137,9 +160,15 @@ export default function OrderDetailPage() {
 
   const handleDelete = async () => {
     setDeleting(true);
-    try { await api.deleteOrder(order.id); navigate('/admin/orders', { replace: true }); }
-    catch (err) { setError(err); setDeleteOpen(false); }
-    finally { setDeleting(false); }
+    try {
+      await api.deleteOrder(order.id);
+      navigate('/admin/orders', { replace: true });
+    } catch (err) {
+      setError(err);
+      setDeleteOpen(false);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const wrap = (body) => isBuyer ? (
@@ -163,9 +192,40 @@ export default function OrderDetailPage() {
   // [FITUR] Tampilan Invoice Pembeli (QRIS Statis, Unduh PDF, Pop-up Sukses & Error Nominal Salah)
   if (isBuyer) {
     const steps = [
-      { title: 'Transaksi Dibuat', desc: 'Transaksi berhasil dibuat', state: 'done', icon: Check },
-      { title: 'Pembayaran', desc: isWaiting ? 'Silakan lakukan pembayaran QRIS' : isProcessing ? 'Pesanan sedang diproses' : isDone ? 'Pembayaran terverifikasi' : isRefund ? 'Dana di-refund' : 'Pembayaran dibatalkan', state: isWaiting || isProcessing ? 'active' : isDone ? 'done' : 'cancel', icon: Wallet },
-      { title: isRefund ? 'Refund' : isCancelled ? 'Dibatalkan' : 'Transaksi Selesai', desc: isDone ? 'Top-up selesai dikirim' : isProcessing ? 'Sedang dikirim ke akunmu' : isRefund ? 'Pesanan di-refund' : isCancelled ? 'Pesanan dibatalkan' : 'Menunggu pembayaran', state: isDone ? 'done' : isCancelled ? 'cancel' : 'idle', icon: CheckCircle2 },
+      {
+        title: 'Transaksi Dibuat',
+        desc: 'Transaksi berhasil dibuat',
+        state: 'done',
+        icon: Check,
+      },
+      {
+        title: 'Pembayaran',
+        desc: isWaiting
+          ? 'Silakan lakukan pembayaran QRIS'
+          : isProcessing
+            ? 'Pesanan sedang diproses'
+            : isDone
+              ? 'Pembayaran terverifikasi'
+              : isRefund
+                ? 'Dana di-refund'
+                : 'Pembayaran dibatalkan',
+        state: isWaiting || isProcessing ? 'active' : isDone ? 'done' : 'cancel',
+        icon: Wallet,
+      },
+      {
+        title: isRefund ? 'Refund' : isCancelled ? 'Dibatalkan' : 'Transaksi Selesai',
+        desc: isDone
+          ? 'Top-up selesai dikirim'
+          : isProcessing
+            ? 'Sedang dikirim ke akunmu'
+            : isRefund
+              ? 'Pesanan di-refund'
+              : isCancelled
+                ? 'Pesanan dibatalkan'
+                : 'Menunggu pembayaran',
+        state: isDone ? 'done' : isCancelled ? 'cancel' : 'idle',
+        icon: CheckCircle2,
+      },
     ];
     const waText = encodeURIComponent(
       mismatch
@@ -359,7 +419,10 @@ export default function OrderDetailPage() {
           totalLabel="Nominal Wajib Dibayar"
           totalValue={formatRupiah(order.totalHarga)}
           primaryLabel="Ulangi Pembayaran"
-          onPrimary={() => { setMismatchOpen(false); setToast(`Silakan bayar ulang tepat ${formatRupiah(order.totalHarga)} via QRIS.`); }}
+          onPrimary={() => {
+            setMismatchOpen(false);
+            setToast(`Silakan bayar ulang tepat ${formatRupiah(order.totalHarga)} via QRIS.`);
+          }}
           secondaryLabel="Hubungi Admin (WA)"
           onSecondary={() => window.open(`https://wa.me/${CS_WHATSAPP_NUMBER}?text=${waText}`, '_blank', 'noopener,noreferrer')}
           onClose={() => setMismatchOpen(false)}
@@ -382,7 +445,10 @@ export default function OrderDetailPage() {
           totalLabel="Total Dibayar"
           totalValue={formatRupiah(order.totalHarga)}
           primaryLabel="Pesan Lagi"
-          onPrimary={() => { setSuccessOpen(false); navigate('/'); }}
+          onPrimary={() => {
+            setSuccessOpen(false);
+            navigate('/');
+          }}
           secondaryLabel="Lihat Invoice"
           onClose={() => setSuccessOpen(false)}
         />
@@ -424,7 +490,16 @@ export default function OrderDetailPage() {
                 {allowedActions.map((act) => {
                   const cfg = ACTION_CONFIG[act] || { label: act, tone: 'neutral' };
                   return (
-                    <TactileButton key={act} variant={cfg.tone === 'cyan' ? 'primary' : 'danger'} size="md" disabled={submitting} onClick={() => { setPendingAction(act); setActionNote(''); }}>
+                    <TactileButton
+                      key={act}
+                      variant={cfg.tone === 'cyan' ? 'primary' : 'danger'}
+                      size="md"
+                      disabled={submitting}
+                      onClick={() => {
+                        setPendingAction(act);
+                        setActionNote('');
+                      }}
+                    >
                       {cfg.label}
                     </TactileButton>
                   );

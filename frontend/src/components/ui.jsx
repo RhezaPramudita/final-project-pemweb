@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useScroll, useSpring } from 'framer-motion';
 import { GAME_LOGO_MAP, STATUS_CONFIG, resolveGameLogoKey, useDismiss } from '../lib/core.js';
 
@@ -62,9 +62,30 @@ const BTN_SIZES = {
   lg: 'min-h-[46px] px-5 py-2.5 text-sm gap-2',
 };
 
-export function TactileButton({ children, variant = 'primary', size = 'md', to, type = 'button', disabled = false, className = '', onClick, ...rest }) {
+export function TactileButton({
+  children,
+  variant = 'primary',
+  size = 'md',
+  to,
+  type = 'button',
+  disabled = false,
+  className = '',
+  onClick,
+  ...rest
+}) {
   const cls = `inline-flex items-center justify-center font-bold tracking-[0.02em] whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-45 ${BTN_VARIANTS[variant] || BTN_VARIANTS.primary} ${BTN_SIZES[size] || BTN_SIZES.md} ${className}`;
-  return to ? <Link to={to} className={cls} {...rest}>{children}</Link> : <button type={type} disabled={disabled} onClick={onClick} className={cls} {...rest}>{children}</button>;
+  if (to) {
+    return (
+      <Link to={to} className={cls} {...rest}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <button type={type} disabled={disabled} onClick={onClick} className={cls} {...rest}>
+      {children}
+    </button>
+  );
 }
 
 // --- 3. STATUS BADGE & GAME LOGO ---
@@ -79,7 +100,13 @@ export function StatusBadge({ status, size = 'md', tilted = false, className = '
   );
 }
 
-const LOGO_SZ = { xs: ['h-6 w-6 p-[3px]', 18], sm: ['h-7 w-7 p-[3px]', 20], md: ['h-9 w-9 p-1', 26], lg: ['h-12 w-12 p-1.5', 34], xl: ['h-14 w-14 p-1.5', 42] };
+const LOGO_SZ = {
+  xs: ['h-6 w-6 p-[3px]', 18],
+  sm: ['h-7 w-7 p-[3px]', 20],
+  md: ['h-9 w-9 p-1', 26],
+  lg: ['h-12 w-12 p-1.5', 34],
+  xl: ['h-14 w-14 p-1.5', 42],
+};
 export function GameLogo({ code, name, size = 'md', tilt = 0, shadow = true, interactive = false, className = '' }) {
   const key = resolveGameLogoKey(code || name);
   const meta = key ? GAME_LOGO_MAP[key] : null;
@@ -114,7 +141,10 @@ export function PoolSelect({ id, ariaLabel, value, onChange, options = [], place
               <li key={String(opt.value)} role="option" aria-selected={isSel}>
                 <button
                   type="button"
-                  onClick={() => { onChange?.(String(opt.value)); setOpen(false); }}
+                  onClick={() => {
+                    onChange?.(String(opt.value));
+                    setOpen(false);
+                  }}
                   className={`flex min-h-[38px] w-full items-center justify-between px-3 py-2 text-left text-xs font-bold ${isSel ? 'bg-[#00CCFF]' : 'hover:bg-[#F4F4F5]'}`}
                 >
                   <span className="truncate">{opt.label}</span>
@@ -212,8 +242,12 @@ export function HeroTilt3D({ children, maxTilt = 3.5, className = '' }) {
     rx.set(-((e.clientY - r.top) / r.height - 0.5) * maxTilt * 2);
     ry.set(((e.clientX - r.left) / r.width - 0.5) * maxTilt * 2);
   };
+  const onLeave = () => {
+    rx.set(0);
+    ry.set(0);
+  };
   return (
-    <div ref={ref} onPointerMove={onMove} onPointerLeave={() => { rx.set(0); ry.set(0); }} style={{ perspective: 1100 }} className={className}>
+    <div ref={ref} onPointerMove={onMove} onPointerLeave={onLeave} style={{ perspective: 1100 }} className={className}>
       <motion.div style={reduced ? undefined : { rotateX, rotateY }} className="h-full w-full">{children}</motion.div>
     </div>
   );
@@ -245,7 +279,7 @@ export function ScrollProgressBar() {
   return <motion.div aria-hidden="true" style={{ scaleX, transformOrigin: '0% 50%' }} className="pointer-events-none h-[2px] w-full bg-[#00CCFF]" />;
 }
 
-// [FITUR] Animasi Orbit Logo Hero & Tirai Transisi Halaman MADTPEDIA
+// [FITUR] Animasi Orbit Logo Hero MADTPEDIA
 const FACES = [
   { src: '/orbit/face-1.png', tilt: -35, phase: 0 },
   { src: '/orbit/face-3.png', tilt: -35, phase: Math.PI },
@@ -279,7 +313,12 @@ export function HeroOrbitLogo() {
     };
     place(ang);
     if (reduced) return undefined;
-    const tick = () => { ang += 0.016; place(ang); raf = window.requestAnimationFrame(tick); };
+
+    const tick = () => {
+      ang += 0.016;
+      place(ang);
+      raf = window.requestAnimationFrame(tick);
+    };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
   }, [reduced]);
@@ -290,52 +329,6 @@ export function HeroOrbitLogo() {
       {FACES.map((f, idx) => (
         <img key={f.src} ref={(el) => { faceRefs.current[idx] = el; }} src={f.src} alt="" width={88} height={88} aria-hidden="true" className="pointer-events-none absolute h-[64px] w-[64px] object-contain sm:h-[88px] sm:w-[88px]" />
       ))}
-    </div>
-  );
-}
-
-const TORN = 'M0,48 L0,22 L82,11 L164,26 L248,15 L334,29 L418,12 L506,25 L590,14 L676,28 L762,12 L848,24 L934,13 L1022,27 L1106,11 L1194,25 L1278,15 L1362,27 L1440,16 L1440,48 Z';
-const SHEETS = [
-  { color: '#111111', z: 1, d: 0.14, y: ['112%', '0%', '0%', '-114%'], t: [0, 0.28, 0.72, 1] },
-  { color: '#0369A1', z: 2, d: 0.07, y: ['112%', '112%', '0%', '0%', '-114%', '-114%'], t: [0, 0.06, 0.34, 0.66, 0.94, 1] },
-  { color: '#00CCFF', z: 3, d: 0, y: ['112%', '112%', '0%', '0%', '-114%', '-114%'], t: [0, 0.12, 0.4, 0.6, 0.88, 1] },
-];
-
-export function PageTransitionCurtain({ enabled = true }) {
-  const { pathname } = useLocation();
-  const reduced = useReducedMotion();
-  const prev = useRef(pathname);
-  const labelOf = (p) => (p === '/' ? 'BERANDA' : p.startsWith('/orders/') ? 'DETAIL PESANAN' : p.replace('/topup/', '').replace(/-/g, ' ').toUpperCase() || 'MADTPEDIA');
-  const [st, setSt] = useState(() => (enabled ? { key: `r-${Date.now()}`, reload: true, label: labelOf(pathname) } : null));
-
-  useEffect(() => {
-    if (!enabled) { setSt(null); prev.current = pathname; return; }
-    if (prev.current !== pathname) { prev.current = pathname; setSt({ key: `n-${pathname}-${Date.now()}`, reload: false, label: labelOf(pathname) }); }
-  }, [pathname, enabled]);
-
-  useEffect(() => {
-    if (!st) return undefined;
-    const t = window.setTimeout(() => setSt(null), reduced ? 240 : st.reload ? 960 : 1080);
-    return () => window.clearTimeout(t);
-  }, [st, reduced]);
-
-  if (!enabled || !st || reduced) return null;
-  return (
-    <div key={st.key} aria-hidden="true" className="pointer-events-none fixed inset-0 z-[100] overflow-hidden select-none">
-      {SHEETS.map((s) => (
-        <motion.div key={s.color} style={{ backgroundColor: s.color, zIndex: s.z }} initial={{ y: st.reload ? '0%' : '112%' }} animate={st.reload ? { y: ['0%', '0%', '-114%'] } : { y: s.y }} transition={st.reload ? { duration: 0.76, delay: s.d, times: [0, 0.36, 1] } : { duration: 0.95, times: s.t }} className="fixed inset-x-0 top-0 h-[106dvh]">
-          <svg viewBox="0 0 1440 48" preserveAspectRatio="none" className="absolute -top-[34px] left-0 block h-[36px] w-full"><path d={TORN} fill={s.color} /></svg>
-        </motion.div>
-      ))}
-      <div className="fixed inset-0 z-10 flex items-center justify-center">
-        <motion.div initial={{ opacity: 1, scale: 0.94 }} animate={{ opacity: [0, 1, 1, 0], scale: [0.92, 1, 1, 0.95] }} transition={{ duration: st.reload ? 0.56 : 0.9 }} className="flex -rotate-2 flex-col items-center rounded-[18px] border-[3px] border-[#111111] bg-white px-8 py-5 shadow-[7px_7px_0_#111111]">
-          <div className="flex h-16 w-16 items-center justify-center rounded-[14px] border-2 border-[#111111] bg-[#111111] p-2.5 shadow-[3px_3px_0_#00CCFF]">
-            <img src="/logos/madtpedia-logo.png" alt="" className="h-full w-full object-contain" />
-          </div>
-          <span className="font-display mt-3 text-xl text-[#0369A1]">MADTPEDIA</span>
-          <span className="font-mono-tabular mt-1 rounded bg-[#111111] px-2.5 py-0.5 text-[10px] font-extrabold text-[#00CCFF]">{st.label}</span>
-        </motion.div>
-      </div>
     </div>
   );
 }

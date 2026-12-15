@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  ArrowUpRight, Check, Copy, Download, FileSearch, Headphones, Menu, MessageCircle,
+  ArrowUpRight, Check, Copy, Download, FileSearch, Menu, MessageCircle,
   Radio, RefreshCw, Search, ShoppingBag, Sparkles, X,
 } from 'lucide-react';
 import {
-  CS_WHATSAPP_DISPLAY, CS_WHATSAPP_NUMBER, MERCHANT_QRIS_INFO, api, downloadStaticQrisPoster,
+  MERCHANT_QRIS_INFO, api, downloadStaticQrisPoster,
   formatRupiah, getGameVisualMeta, useDismiss, useFeedback,
 } from '../lib/core.js';
 import { GameLogo, RollingText, ScrollProgressBar } from './ui.jsx';
@@ -46,14 +46,31 @@ function SearchBox({ inputId, value, onChange, games, products, onPickGame, onPi
     else onPickProduct?.(item.game, item.product);
   };
 
+  const handleKeyDown = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (suggestions[0]) {
+      pick(suggestions[0]);
+    } else {
+      setOpen(false);
+      onEnterFallback?.();
+    }
+  };
+
   return (
     <div ref={wrapRef} className="relative w-full">
       <div className="flex h-11 items-center gap-2.5 rounded-[6px] border border-[#3F3F46] bg-[#1A1A1D] px-3.5 focus-within:border-[#00CCFF]">
         <Search className="h-4 w-4 shrink-0 text-[#00CCFF]" />
         <input
-          id={inputId} type="text" value={value} onFocus={() => setOpen(true)}
-          onChange={(e) => { onChange?.(e.target.value); setOpen(true); }}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); suggestions[0] ? pick(suggestions[0]) : (setOpen(false), onEnterFallback?.()); } }}
+          id={inputId}
+          type="text"
+          value={value}
+          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            onChange?.(e.target.value);
+            setOpen(true);
+          }}
+          onKeyDown={handleKeyDown}
           placeholder="Cari game atau paket top-up..."
           className="w-full bg-transparent text-xs font-medium text-white placeholder-[#A1A1AA] focus:outline-none sm:text-[13px]"
         />
@@ -125,17 +142,31 @@ export function BuyerNavbar({ activeTab = 'topup', searchQuery = '', onSearchCha
   const setQuery = onSearchChange || setLocalSearch;
 
   useEffect(() => {
-    const sync = (e) => { if (!e?.detail?.key || e.detail.key === CART_KEY) setCartItems(readCart()); };
+    const sync = (e) => {
+      if (!e?.detail?.key || e.detail.key === CART_KEY) {
+        setCartItems(readCart());
+      }
+    };
     window.addEventListener('madtpedia-session-sync', sync);
     window.addEventListener('storage', sync);
-    return () => { window.removeEventListener('madtpedia-session-sync', sync); window.removeEventListener('storage', sync); };
+    return () => {
+      window.removeEventListener('madtpedia-session-sync', sync);
+      window.removeEventListener('storage', sync);
+    };
   }, []);
 
   useEffect(() => {
     if (Array.isArray(searchGames) && Array.isArray(searchProducts)) return undefined;
     const c = new AbortController();
-    Promise.all([api.getOptions(c.signal).catch(() => null), api.getProducts({ aktif: 'true' }, c.signal).catch(() => null)])
-      .then(([o, p]) => setFallback({ games: o?.data?.games || [], products: p?.data || [] }));
+    Promise.all([
+      api.getOptions(c.signal).catch(() => null),
+      api.getProducts({ aktif: 'true' }, c.signal).catch(() => null),
+    ]).then(([o, p]) => {
+      setFallback({
+        games: o?.data?.games || [],
+        products: p?.data || [],
+      });
+    });
     return () => c.abort();
   }, [searchGames, searchProducts]);
 
@@ -145,15 +176,47 @@ export function BuyerNavbar({ activeTab = 'topup', searchQuery = '', onSearchCha
   const liveTotal = useMemo(() => cartItems.reduce((s, i) => s + Number(i.harga || 0) * Number(i.jumlah || 0), 0), [cartItems]);
   const badgeCount = typeof cartCount === 'number' ? cartCount : liveUnits;
 
-  const closeMenus = () => { setMobileOpen(false); setMobileSearchOpen(false); setCartOpen(false); };
+  const closeMenus = () => {
+    setMobileOpen(false);
+    setMobileSearchOpen(false);
+    setCartOpen(false);
+  };
+
   const goCheckout = () => {
     closeMenus();
     if (onJumpCart) return onJumpCart();
-    const target = games.find((g) => String(g.kode).toUpperCase() === String(cartItems[0]?.kodeGame || '').toUpperCase()) || games[0];
+    const target =
+      games.find((g) => String(g.kode).toUpperCase() === String(cartItems[0]?.kodeGame || '').toUpperCase()) ||
+      games[0];
     navigate(target ? `/topup/${target.slug || target.id}#checkout` : '/#katalog');
   };
-  const pickGame = (g) => { closeMenus(); setQuery(''); navigate(`/topup/${g.slug || g.id}`); };
-  const pickProd = (g, p) => { closeMenus(); setQuery(''); navigate(`/topup/${g.slug || g.id}?q=${encodeURIComponent(p.nama)}`); };
+
+  const pickGame = (g) => {
+    closeMenus();
+    setQuery('');
+    navigate(`/topup/${g.slug || g.id}`);
+  };
+
+  const pickProd = (g, p) => {
+    closeMenus();
+    setQuery('');
+    navigate(`/topup/${g.slug || g.id}?q=${encodeURIComponent(p.nama)}`);
+  };
+  const toggleCart = () => {
+    setCartItems(readCart());
+    setCartOpen((v) => !v);
+  };
+
+  const toggleMobileSearch = () => {
+    setMobileSearchOpen((v) => !v);
+    setMobileOpen(false);
+  };
+
+  const toggleMobileMenu = () => {
+    setMobileOpen((v) => !v);
+    setMobileSearchOpen(false);
+  };
+
   const isTopup = activeTab === 'topup' || activeTab === 'catalog';
   const isTrack = activeTab === 'track';
 
@@ -179,7 +242,7 @@ export function BuyerNavbar({ activeTab = 'topup', searchQuery = '', onSearchCha
             <button
               type="button"
               aria-expanded={cartOpen}
-              onClick={() => { setCartItems(readCart()); setCartOpen((v) => !v); }}
+              onClick={toggleCart}
               className="tactile-btn inline-flex min-h-[44px] items-center gap-2 rounded-[6px] border-2 border-white bg-[#00CCFF] px-4 text-xs font-extrabold text-[#111111] shadow-[3px_3px_0_#0369A1] hover:bg-[#7DD3FC]"
             >
               <ShoppingBag className="h-4 w-4" /><span>Keranjang</span>
@@ -194,7 +257,14 @@ export function BuyerNavbar({ activeTab = 'topup', searchQuery = '', onSearchCha
                 {cartItems.length === 0 ? (
                   <div className="p-5 text-center">
                     <p className="text-xs font-bold text-[#52525B]">Keranjang masih kosong.</p>
-                    <button type="button" onClick={() => { closeMenus(); navigate('/#katalog'); }} className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-[8px] border-2 border-[#111111] bg-[#00CCFF] px-4 text-xs font-extrabold shadow-[2px_2px_0_#111111] hover:bg-[#7DD3FC]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeMenus();
+                        navigate('/#katalog');
+                      }}
+                      className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-[8px] border-2 border-[#111111] bg-[#00CCFF] px-4 text-xs font-extrabold shadow-[2px_2px_0_#111111] hover:bg-[#7DD3FC]"
+                    >
                       <ShoppingBag className="h-3.5 w-3.5" /><span>Pilih Game</span>
                     </button>
                   </div>
@@ -230,10 +300,10 @@ export function BuyerNavbar({ activeTab = 'topup', searchQuery = '', onSearchCha
               </div>
             )}
           </div>
-          <button type="button" aria-label="Pencarian" onClick={() => { setMobileSearchOpen((v) => !v); setMobileOpen(false); }} className={`flex h-10 w-10 items-center justify-center rounded-[8px] border md:hidden ${mobileSearchOpen ? 'border-[#00CCFF] bg-[#00CCFF] text-[#111111]' : 'border-[#3F3F46] bg-[#1A1A1D] text-[#00CCFF]'}`}>
+          <button type="button" aria-label="Pencarian" onClick={toggleMobileSearch} className={`flex h-10 w-10 items-center justify-center rounded-[8px] border md:hidden ${mobileSearchOpen ? 'border-[#00CCFF] bg-[#00CCFF] text-[#111111]' : 'border-[#3F3F46] bg-[#1A1A1D] text-[#00CCFF]'}`}>
             {mobileSearchOpen ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
           </button>
-          <button type="button" aria-label="Menu" onClick={() => { setMobileOpen((v) => !v); setMobileSearchOpen(false); }} className={`flex h-10 w-10 items-center justify-center rounded-[8px] border md:hidden ${mobileOpen ? 'border-[#00CCFF] bg-[#00CCFF] text-[#111111]' : 'border-[#3F3F46] bg-[#1A1A1D] text-[#00CCFF]'}`}>
+          <button type="button" aria-label="Menu" onClick={toggleMobileMenu} className={`flex h-10 w-10 items-center justify-center rounded-[8px] border md:hidden ${mobileOpen ? 'border-[#00CCFF] bg-[#00CCFF] text-[#111111]' : 'border-[#3F3F46] bg-[#1A1A1D] text-[#00CCFF]'}`}>
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
@@ -293,7 +363,7 @@ export function BuyerFooter({ games = [], onSelectGame, onJumpTopup, onJumpPromo
             </div>
             <p className="text-sm text-[#D4D4D8]">Etalase top-up game resmi untuk Mobile Legends, Valorant, Genshin Impact, dan Free Fire dalam satu keranjang checkout.</p>
           </div>
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-10 sm:gap-14">
             <div>
               <h3 className="text-sm font-extrabold text-[#00CCFF]">Etalase Pembeli</h3>
               <ul className="mt-3 space-y-2 text-xs text-[#D4D4D8]">
@@ -308,75 +378,13 @@ export function BuyerFooter({ games = [], onSelectGame, onJumpTopup, onJumpPromo
                 {listGames.map((g) => <li key={g.id}>{onSelectGame ? <button type="button" onClick={() => onSelectGame(g.id)} className="hover:text-[#00CCFF]">{g.nama}</button> : <Link to={`/topup/${g.slug || g.id}`} className="hover:text-[#00CCFF]">{g.nama}</Link>}</li>)}
               </ul>
             </div>
-            <div>
-              <h3 className="text-sm font-extrabold text-[#00CCFF]">Bantuan &amp; Info</h3>
-              <ul className="mt-3 space-y-2 text-xs text-[#D4D4D8]">
-                <li><Link to="/#lacak-pesanan" onClick={onJumpTrack} className="hover:text-[#00CCFF]">Lacak Status Pesanan</Link></li>
-              </ul>
-            </div>
           </div>
         </div>
         <div className="mt-10 border-t border-[#27272A] pt-6">
           <p className="font-mono-tabular text-xs text-[#A1A1AA]">© 2026 MADTPEDIA Store · Etalase Top-Up Game Resmi.</p>
         </div>
       </div>
-      <FloatingChatCS />
     </footer>
-  );
-}
-
-// [FITUR] Widget Floating CHAT CS pojok kanan bawah -> WhatsApp 0812-3081-6631
-function FloatingChatCS() {
-  const [open, setOpen] = useState(false);
-  const boxRef = useRef(null);
-  useDismiss(boxRef, open, () => setOpen(false));
-  const waHref = `https://wa.me/${CS_WHATSAPP_NUMBER}?text=${encodeURIComponent('Halo CS MADTPEDIA, saya butuh bantuan terkait pesanan top-up.')}`;
-
-  return (
-    <div ref={boxRef} className="fixed right-4 bottom-20 z-40 flex flex-col items-end sm:right-6 sm:bottom-6">
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.96 }}
-            transition={{ duration: 0.16 }}
-            className="mb-2.5 w-[240px] overflow-hidden rounded-[12px] border-2 border-[#111111] bg-[#18181B] text-white shadow-[5px_5px_0_#00CCFF]"
-          >
-            <div className="flex items-center justify-between border-b border-[#27272A] bg-[#0369A1] px-4 py-2.5">
-              <span className="text-xs font-extrabold tracking-wide uppercase">Chat CS</span>
-              <button type="button" onClick={() => setOpen(false)} aria-label="Tutup Chat CS" className="text-white/80 hover:text-white">
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <div className="p-2">
-              <a
-                href={waHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setOpen(false)}
-                className="group flex items-center gap-3 rounded-[8px] bg-[#27272A] px-3 py-2.5 text-left transition-colors hover:bg-[#00CCFF] hover:text-[#111111]"
-              >
-                <MessageCircle className="h-4 w-4 shrink-0 text-[#00CCFF] group-hover:text-[#111111]" />
-                <div className="min-w-0">
-                  <span className="block text-xs font-extrabold">Chat WhatsApp</span>
-                  <span className="font-mono-tabular block text-[10.5px] opacity-80">{CS_WHATSAPP_DISPLAY}</span>
-                </div>
-              </a>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] border-2 border-[#111111] bg-[#00CCFF] px-4 py-2 text-xs font-extrabold tracking-wide text-[#111111] uppercase shadow-[3px_3px_0_#111111] transition-transform hover:-translate-y-0.5 hover:bg-[#7DD3FC]"
-      >
-        <Headphones className="h-4 w-4" />
-        <span>CHAT CS</span>
-      </button>
-    </div>
   );
 }
 
@@ -387,7 +395,10 @@ export function AdminNavbar() {
   const reduced = useReducedMotion();
   useEffect(() => setMobileOpen(false), [pathname]);
 
-  const isAct = (item) => (item.to === '/admin/orders' && pathname.startsWith('/orders/')) || (item.end ? pathname === item.to : pathname.startsWith(item.to));
+  const isAct = (item) => {
+    if (item.to === '/admin/orders' && pathname.startsWith('/orders/')) return true;
+    return item.end ? pathname === item.to : pathname.startsWith(item.to);
+  };
 
   return (
     <header className="sticky top-0 z-40 border-b-2 border-[#111111] bg-[#111111] text-white">
@@ -431,6 +442,17 @@ export function AdminNavbar() {
 // [FITUR] Kartu Pembayaran QRIS Statis Asli (AZFAR TAMBAL BAN) + unduh QRIS & konfirmasi WA
 export function QrisPaymentCard({ order, waHref, onRefreshStatus, onToast }) {
   const { copiedKey, copy } = useFeedback();
+
+  const handleCopyAmount = () => {
+    copy('nom', order.totalHarga, 'Nominal');
+    onToast?.(`Nominal ${formatRupiah(order.totalHarga)} disalin.`);
+  };
+
+  const handleDownloadQris = () => {
+    downloadStaticQrisPoster(order.kodePesanan);
+    onToast?.('Gambar QRIS berhasil diunduh!');
+  };
+
   return (
     <div className="mt-5 flex flex-col items-center text-center">
       <div className="overflow-hidden rounded-[18px] border-2 border-[#111111] bg-white p-3 shadow-[4px_4px_0_#00CCFF]">
@@ -441,7 +463,7 @@ export function QrisPaymentCard({ order, waHref, onRefreshStatus, onToast }) {
           <span className="block text-[10px] font-bold text-[#0369A1] uppercase">Masukkan Nominal Persis</span>
           <span className="font-mono-tabular text-base font-extrabold">{formatRupiah(order.totalHarga)}</span>
         </div>
-        <button type="button" onClick={() => { copy('nom', order.totalHarga, 'Nominal'); onToast?.(`Nominal ${formatRupiah(order.totalHarga)} disalin.`); }} className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[8px] border-2 border-[#0369A1] bg-white px-2.5 text-[11px] font-bold text-[#0369A1] hover:bg-[#0369A1] hover:text-white">
+        <button type="button" onClick={handleCopyAmount} className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[8px] border-2 border-[#0369A1] bg-white px-2.5 text-[11px] font-bold text-[#0369A1] hover:bg-[#0369A1] hover:text-white">
           {copiedKey === 'nom' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}<span>{copiedKey === 'nom' ? 'Tersalin' : 'Salin'}</span>
         </button>
       </div>
@@ -449,7 +471,7 @@ export function QrisPaymentCard({ order, waHref, onRefreshStatus, onToast }) {
         <Radio className="h-3.5 w-3.5 animate-pulse motion-reduce:animate-none" /><span>Otomatis selesai begitu pembayaran QRIS terdeteksi</span>
       </div>
       <div className="mt-4 flex w-full max-w-sm flex-col gap-2.5">
-        <button type="button" onClick={() => { downloadStaticQrisPoster(order.kodePesanan); onToast?.('Gambar QRIS berhasil diunduh!'); }} className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] border-2 border-[#111111] bg-[#00CCFF] px-4 text-xs font-extrabold shadow-[3px_3px_0_#111111] hover:bg-[#7DD3FC]">
+        <button type="button" onClick={handleDownloadQris} className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] border-2 border-[#111111] bg-[#00CCFF] px-4 text-xs font-extrabold shadow-[3px_3px_0_#111111] hover:bg-[#7DD3FC]">
           <Download className="h-4 w-4" /><span>Unduh Gambar QRIS</span>
         </button>
         <div className="grid grid-cols-2 gap-2.5">
