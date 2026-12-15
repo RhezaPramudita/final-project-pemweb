@@ -32,7 +32,7 @@ const SORT_OPTIONS = [
 
 const LIMIT_OPTIONS = [5, 10, 20, 50];
 
-const STATUS_TAB_ORDER = ['', 'MENUNGGU', 'SELESAI', 'DIBATALKAN'];
+const DEFAULT_STATUS_ORDER = ['MENUNGGU', 'DIPROSES', 'SELESAI', 'DIBATALKAN', 'REFUND'];
 
 function parsePositiveInt(value, fallback) {
   const n = Number(value);
@@ -109,15 +109,9 @@ export default function AdminOrdersPage() {
         search: debouncedSearch,
         gameId: gameFilter,
       });
-      const counts = { MENUNGGU: 0, SELESAI: 0, DIBATALKAN: 0 };
+      const counts = {};
       for (const row of res.data?.byStatus || []) {
-        const key =
-          row.status === 'SELESAI'
-            ? 'SELESAI'
-            : row.status === 'DIBATALKAN' || row.status === 'REFUND'
-              ? 'DIBATALKAN'
-              : 'MENUNGGU';
-        counts[key] += Number(row.jumlahPesanan || 0);
+        counts[row.status] = Number(row.jumlahPesanan || 0);
       }
       setStatusCounts(counts);
       setAllCount(res.data?.totals?.totalPesanan ?? 0);
@@ -125,6 +119,11 @@ export default function AdminOrdersPage() {
       // handled gracefully by main orders fetch
     }
   }, [debouncedSearch, gameFilter]);
+
+  const statusTabs = useMemo(
+    () => ['', ...(options.statuses.length ? options.statuses.map((s) => s.value) : DEFAULT_STATUS_ORDER)],
+    [options.statuses]
+  );
 
   const fetchOrders = useCallback(
     async ({ silent = false } = {}) => {
@@ -321,16 +320,17 @@ export default function AdminOrdersPage() {
         }
         bodyClassName="bg-white"
       >
-        {/* 4-Cell Flat Status Tabs */}
+        {/* 6-Cell Flat Status Tabs (Semua + 5 status dari options.statuses) */}
         <div
           role="tablist"
           aria-label="Filter status pesanan"
-          className="grid grid-cols-2 border-b-2 border-[#111111] sm:grid-cols-4"
+          className="grid grid-cols-2 border-b-2 border-[#111111] sm:grid-cols-3 lg:grid-cols-6"
         >
-          {STATUS_TAB_ORDER.map((val, idx) => {
+          {statusTabs.map((val, idx) => {
             const active = statusFilter === val;
             const cfg = val ? STATUS_CONFIG[val] : null;
             const countVal = val ? statusCounts[val] : allCount;
+            const optLabel = options.statuses.find((s) => s.value === val)?.label;
             return (
               <button
                 key={val || 'SEMUA'}
@@ -359,7 +359,7 @@ export default function AdminOrdersPage() {
                     aria-hidden="true"
                   />
                 )}
-                <span>{cfg ? cfg.label : 'SEMUA'}</span>
+                <span>{optLabel ? optLabel.toUpperCase() : cfg ? cfg.label : 'SEMUA'}</span>
                 {countVal !== null && countVal !== undefined && (
                   <span className={active ? 'text-white' : 'text-[#52525B]'}>
                     {formatNumber(countVal)}

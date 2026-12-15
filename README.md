@@ -1,6 +1,6 @@
-# TopUpHub
+# MADTPEDIA
 
-TopUpHub adalah aplikasi web full-stack untuk mencatat pemesanan top-up game multi-item, memproses stok voucher secara atomik, dan memantau operasional toko lewat dashboard admin.
+MADTPEDIA adalah aplikasi web full-stack untuk mencatat pemesanan top-up game multi-item, memproses stok voucher secara atomik, dan memantau operasional toko lewat dashboard admin.
 
 ## Analisis singkat masalah
 
@@ -10,7 +10,7 @@ Toko top-up game yang masih mencatat transaksi secara manual lewat chat atau spr
 2. Permintaan proses atau refund yang terkirim dua kali (misalnya akibat double-click atau retry jaringan) mengurangi atau mengembalikan stok lebih dari satu kali.
 3. Rekap omzet dan jumlah pesanan per status tidak cocok dengan keseluruhan data karena dihitung hanya dari baris yang sedang tampil di tabel.
 
-TopUpHub menangani tiga hal tersebut di backend lewat transaksi database atomik (`prisma.$transaction`), conditional update untuk menjaga transisi status, dan agregasi SQL langsung atas seluruh baris yang memenuhi filter lintas halaman pagination.
+MADTPEDIA menangani tiga hal tersebut di backend lewat transaksi database atomik (`prisma.$transaction`), conditional update untuk menjaga transisi status, dan agregasi SQL langsung atas seluruh baris yang memenuhi filter lintas halaman pagination.
 
 ## Teknologi yang dipakai
 
@@ -20,6 +20,7 @@ TopUpHub menangani tiga hal tersebut di backend lewat transaksi database atomik 
 | ORM | Prisma 6 (`backend/prisma/schema.prisma`) |
 | Backend | Node.js (ESM), Express 5, CORS, `node:test` |
 | Frontend | Vite 6, React 19, React Router 7, Tailwind CSS 4, Framer Motion, Lucide React, Fetch API |
+| Layanan Opsional | `qris-listener` (Node.js standalone listener notifikasi QRIS statis di port `3002`) |
 
 ## Alur bisnis dan aturan status
 
@@ -110,6 +111,7 @@ erDiagram
 
 ```text
 final-project-pemweb/
+├── assets/                 # Aset logo MADTPEDIA, ikon/banner game, orbit hero, dan font
 ├── backend/
 │   ├── prisma/
 │   │   ├── migrations/
@@ -124,15 +126,14 @@ final-project-pemweb/
 │   └── tests/              # health, seed, catalog, orderQuery, orderTransaction, scenarios
 ├── frontend/
 │   ├── src/
-│   │   ├── components/     # Navbar, StatusBadge, ErrorAlert, LoadingState, EmptyState, admin/*
-│   │   ├── lib/            # api.js (Fetch API), format.js
-│   │   ├── pages/          # AdminDashboardPage, AdminOrdersPage, AdminCatalogPage, OrderDetailPage, StorefrontPage
+│   │   ├── components/     # Shell.jsx, ui.jsx, admin/ConfirmModal.jsx, admin/DarioDecor.jsx
+│   │   ├── lib/            # core.js (Fetch API terpusat, format, hooks, QRIS & cetak PDF)
+│   │   ├── pages/          # StorefrontPage, GameTopupPage, OrderDetailPage, AdminDashboardPage, AdminOrdersPage, AdminCatalogPage
 │   │   ├── App.jsx
 │   │   ├── index.css
 │   │   └── main.jsx
 │   └── vite.config.js      # Proxy /api -> http://localhost:3001
-├── docs/
-│   └── screenshots/        # Pratinjau tampilan antarmuka admin
+├── qris-listener/          # Layanan opsional penerima webhook QRIS statis (server.js, android-app/)
 └── README.md
 ```
 
@@ -197,10 +198,22 @@ npm run dev
 
 Frontend berjalan di `http://localhost:5173`. Vite sudah meneruskan seluruh permintaan `/api/*` ke `http://localhost:3001` melalui konfigurasi proxy di `frontend/vite.config.js`.
 
+### 3. Jalankan QRIS Listener (opsional)
+
+Jika ingin mendemokan verifikasi otomatis notifikasi QRIS statis dan deteksi nominal tidak sesuai, buka terminal baru:
+
+```bash
+cd qris-listener
+node server.js
+```
+
+Monitor listener berjalan di `http://localhost:3002` (panduan lengkap tersedia di `qris-listener/PANDUAN-DEMO-QRIS.md`).
+
 Rute utama aplikasi:
-- `/` : Etalase toko top-up multi-item
-- `/orders/:id` : Detail pesanan, tombol aksi sesuai `allowedActions`, dan timeline `LogPesanan`
-- `/admin` : Dashboard monitoring dengan auto-refresh 10 detik dan agregasi lintas halaman
+- `/` : Beranda etalase MADTPEDIA (pencarian instan, promo Winter Sale, filter genre, katalog game, lacak tiket pesanan)
+- `/topup/:slug` : Halaman top-up per game dengan keranjang multi-item lintas game, validasi input akun/WhatsApp, dan checkout
+- `/orders/:id` : Detail pesanan (mode pembeli `?mode=buyer` dengan QRIS & cetak PDF invoice; mode admin dengan tombol aksi sesuai `allowedActions` & timeline `LogPesanan`)
+- `/admin` : Dashboard monitoring dengan auto-refresh 10 detik dan agregasi 5 status lintas halaman
 - `/admin/orders` : Daftar pesanan admin (search, filter, sort, pagination, hapus)
 - `/admin/catalog` : Manajemen CRUD game dan produk top-up
 
@@ -219,9 +232,9 @@ Rincian skenario dan panduan verifikasi melalui UI:
 
 - **Uji otomatis:** `Skenario 1 (Positive Case)` di `backend/tests/scenarios.test.js`.
 - **Verifikasi UI:**
-  1. Buka `/` lalu tambahkan minimal dua paket dari game berbeda ke keranjang (contoh: 2x Weekly Diamond Pass Mobile Legends dan 1x 1000 VP Valorant) beserta `gameUserId`.
-  2. Lakukan checkout. Browser berpindah ke `/orders/:id` dengan status `MENUNGGU` dan 1 entri log `BUAT_PESANAN`.
-  3. Klik **Proses Pesanan**. Status berubah ke `DIPROSES`, stok kedua produk berkurang sesuai jumlah pesanan, dan log `PROSES` tercatat.
+  1. Buka `/`, pilih game ke `/topup/:slug`, lalu tambahkan minimal dua paket dari game berbeda ke keranjang memakai tombol **Tambah ke Keranjang** (contoh: 2x Weekly Diamond Pass Mobile Legends dan 1x 1000 VP Valorant) beserta `gameUserId`.
+  2. Lakukan checkout. Browser berpindah ke `/orders/:id?mode=buyer` dengan status `MENUNGGU` dan 1 entri log `BUAT_PESANAN`.
+  3. Buka detail pesanan di sisi admin (`/orders/:id`) lalu klik **Proses Pesanan**. Status berubah ke `DIPROSES`, stok kedua produk berkurang sesuai jumlah pesanan, dan log `PROSES` tercatat.
   4. Klik **Tandai Selesai**. Status menjadi `SELESAI`, tombol aksi terkunci (`allowedActions: []`), dan omzet selesai di `/admin` bertambah.
 
 ### Skenario 2: Negative case rollback stok, idempotency, dan refund
@@ -240,37 +253,13 @@ Rincian skenario dan panduan verifikasi melalui UI:
   1. Buka `/admin/orders` dengan data seed (15 pesanan, default 10 baris per halaman sehingga terbentuk 2 halaman pagination).
   2. Cek total pesanan dan jumlah nominal di halaman 1 (`1-10`) dan halaman 2 (`11-15`), atau atur limit ke `5 / hal` agar terbentuk 3 halaman.
   3. Klik tombol **Bandingkan di Dashboard** (membawa parameter filter yang sama ke `/admin`).
-  4. Pastikan kartu **Total Nilai Filter** (`15 order`, `Rp 2.247.000` pada seed awal) dan tabel **Rekap 5 Status Lintas Halaman** (termasuk `SELESAI` sebesar `Rp 705.000`) menghitung seluruh 15 pesanan lintas halaman, bukan hanya 10 pesanan di halaman pertama. Terapkan filter game (misalnya Mobile Legends) lalu verifikasi lagi kecocokan jumlah pesanan antara `/admin` dan `/admin/orders`.
-
-## Tangkapan layar antarmuka admin
-
-Seluruh layar desain admin yang tersinkron dengan implementasi React juga tersedia dalam format editable Figma Design (dengan variables dan component sets) untuk memudahkan revisi tampilan.
-
-### Dashboard Monitoring (`/admin`)
-
-![Dashboard Monitoring Admin](docs/screenshots/admin-dashboard.png)
-
-### Daftar Pesanan Admin (`/admin/orders`)
-
-![Daftar Pesanan Admin](docs/screenshots/admin-orders.png)
-
-### Manajemen Katalog CRUD (`/admin/catalog`)
-
-![Manajemen Katalog Admin](docs/screenshots/admin-catalog.png)
-
-### Detail Pesanan & Proteksi Rollback (`/orders/:id`)
-
-![Detail Pesanan dan LogPesanan](docs/screenshots/order-detail.png)
-
-### Menu Navigasi Penuh (Command Drawer)
-
-![Command Drawer Navigasi Admin](docs/screenshots/admin-drawer.png)
+  4. Pastikan kartu **Total Nilai Filter** (`15 order`, `Rp 2.247.000` pada seed awal) dan rekap **5 Status Lintas Halaman** (termasuk `SELESAI` sebesar `Rp 705.000`) menghitung seluruh 15 pesanan lintas halaman, bukan hanya 10 pesanan di halaman pertama. Terapkan filter game (misalnya Mobile Legends) lalu verifikasi lagi kecocokan jumlah pesanan antara `/admin` dan `/admin/orders`.
 
 ## Pembagian kontribusi anggota
 
 | Anggota | Peran | Lingkup pekerjaan utama | Modul / file |
 | :--- | :--- | :--- | :--- |
-| Anggota 1 | Database & Backend Transaksi | Skema 5 tabel Prisma, migrasi, data seed (4 game, 12 produk, 15 pesanan), transaksi atomik buat/ubah/hapus pesanan, 3 aturan bisnis & rollback. | `backend/prisma/*`, `backend/src/services/orderTransaction.js`, `backend/src/lib/*`, `backend/tests/orderTransaction.test.js` |
-| Anggota 2 | Backend Katalog, Query, Dashboard & Test | Endpoint `/api/options`, CRUD `/api/games` & `/api/products` dengan proteksi `409`, query list/detail pesanan, agregasi `/api/dashboard/summary`, dan uji integrasi 3 skenario. | `backend/src/services/orderQuery.js`, `backend/src/routes/*`, `backend/tests/catalog.test.js`, `orderQuery.test.js`, `scenarios.test.js` |
-| Anggota 3 | UI Lead & Frontend Sisi Toko | Setup awal frontend, komponen UI bersama, halaman Etalase (`/`) multi-item lintas game, dan halaman Detail Pesanan (`/orders/:id`). | `frontend/src/App.jsx`, `lib/api.js`, `components/*`, `pages/StorefrontPage.jsx`, `pages/OrderDetailPage.jsx` |
-| Anggota 4 | Frontend Sisi Admin & Dokumentasi | Halaman Dashboard (`/admin`) dengan auto-refresh 10 detik, visualisasi status & per game, radar stok menipis, Daftar Pesanan (`/admin/orders`), Katalog CRUD (`/admin/catalog`), aset desain Figma, dan dokumentasi `README.md`. | `frontend/src/pages/AdminDashboardPage.jsx`, `AdminOrdersPage.jsx`, `AdminCatalogPage.jsx`, `components/admin/*`, `README.md`, `docs/screenshots/*` |
+| Anggota 1 — Rheza Pramudita Adi Putra | Database & Backend Transaksi | Skema 5 tabel Prisma, migrasi, data seed (4 game, 12 produk, 15 pesanan), transaksi atomik buat/ubah/hapus pesanan, 3 aturan bisnis & rollback. | `backend/prisma/*`, `backend/src/services/orderTransaction.js`, `backend/src/lib/*`, `backend/tests/orderTransaction.test.js` |
+| Anggota 2 — Nayarfa Syamahira Dyananta | Backend Katalog, Query, Dashboard & Test | Endpoint `/api/options`, CRUD `/api/games` & `/api/products` dengan proteksi `409`, query list/detail pesanan, agregasi `/api/dashboard/summary`, dan uji integrasi 3 skenario. | `backend/src/services/orderQuery.js`, `backend/src/routes/*`, `backend/tests/catalog.test.js`, `orderQuery.test.js`, `scenarios.test.js` |
+| Anggota 3 — Azfaro Zid Ilmi | UI Lead & Frontend Sisi Toko | Setup frontend & Fetch API terpusat, komponen UI bersama, Beranda Etalase (`/`), halaman Top-Up multi-item lintas game (`/topup/:slug`), Detail Pesanan (`/orders/:id`) mode pembeli (QRIS, PDF invoice) & admin, serta layanan opsional `qris-listener`. | `frontend/src/App.jsx`, `index.css`, `lib/core.js`, `components/Shell.jsx`, `components/ui.jsx`, `pages/StorefrontPage.jsx`, `GameTopupPage.jsx`, `OrderDetailPage.jsx`, `qris-listener/*` |
+| Anggota 4 — Achmad Rifqi Aqila | Frontend Sisi Admin & Dokumentasi | Halaman Dashboard (`/admin`) dengan auto-refresh 10 detik, visualisasi 5 status & per game lintas halaman, Daftar Pesanan (`/admin/orders`), Katalog CRUD (`/admin/catalog`), serta dokumentasi `README.md`. | `frontend/src/pages/AdminDashboardPage.jsx`, `AdminOrdersPage.jsx`, `AdminCatalogPage.jsx`, `components/admin/*`, `README.md` |

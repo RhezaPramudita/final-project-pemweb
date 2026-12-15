@@ -9,11 +9,11 @@ const CART_KEY = 'madtpedia_store_cart_v1';
 const RECENT_KEY = 'madtpedia_recent_orders_v1';
 // [FITUR] Konfigurasi kolom ID Akun dinamis per game (MLBB, Valorant, Genshin, Free Fire)
 const ACCOUNT_FIELDS = {
-  MLBB: { uid: 'User ID', uidPh: 'Masukkan User ID', zone: 'Server', zonePh: 'Masukkan Server', hasZone: true },
-  VALO: { uid: 'Riot ID', uidPh: 'Contoh: Nama#TAG', zone: 'Region (Opsional)', zonePh: 'AP / SG', hasZone: true },
-  GI: { uid: 'UID', uidPh: 'Masukkan UID', zone: 'Server', zonePh: 'Asia / America / Europe', hasZone: true },
-  FF: { uid: 'Player ID', uidPh: 'Masukkan Player ID', zone: '', zonePh: '', hasZone: false },
-  DEFAULT: { uid: 'ID Akun', uidPh: 'Masukkan ID Akun', zone: 'Server (Opsional)', zonePh: 'Opsional', hasZone: true },
+  MLBB: { uid: 'User ID', uidPh: 'Masukkan User ID (angka)', uidNumeric: true, zone: 'Server', zonePh: 'Masukkan Server (angka)', zoneNumeric: true, hasZone: true },
+  VALO: { uid: 'Riot ID', uidPh: 'Contoh: Nama#TAG', uidNumeric: false, zone: 'Region (Opsional)', zonePh: 'AP / SG', zoneNumeric: false, hasZone: true },
+  GI: { uid: 'UID', uidPh: 'Masukkan UID (angka)', uidNumeric: true, zone: 'Server', zonePh: 'Asia / America / Europe', zoneNumeric: false, hasZone: true },
+  FF: { uid: 'Player ID', uidPh: 'Masukkan Player ID (angka)', uidNumeric: true, zone: '', zonePh: '', zoneNumeric: false, hasZone: false },
+  DEFAULT: { uid: 'ID Akun', uidPh: 'Masukkan ID Akun', uidNumeric: false, zone: 'Server (Opsional)', zonePh: 'Opsional', zoneNumeric: false, hasZone: true },
 };
 
 function StepCard({ id, number, title, children }) {
@@ -60,7 +60,6 @@ export default function GameTopupPage() {
   const [catatan, setCatatan] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [draft, setDraft] = useState(null);
-  const [termsOk, setTermsOk] = useState(true);
 
   const activeGames = useMemo(() => (options.games || []).filter((g) => g.aktif), [options.games]);
   const game = useMemo(() => {
@@ -77,22 +76,38 @@ export default function GameTopupPage() {
     setLoadingInit(true);
     setInitError(null);
     try {
-      const [o, p] = await Promise.all([api.getOptions(signal), api.getProducts({ aktif: 'true' }, signal)]);
+      const [o, p] = await Promise.all([
+        api.getOptions(signal),
+        api.getProducts({ aktif: 'true' }, signal),
+      ]);
       const data = o.data || { games: [], paymentMethods: [] };
       const live = p.data || [];
       setOptions(data);
       setAllProducts(live);
-      if (data.paymentMethods?.[0]?.value) setMetode((prev) => prev || data.paymentMethods[0].value);
+      if (data.paymentMethods?.[0]?.value) {
+        setMetode((prev) => prev || data.paymentMethods[0].value);
+      }
       const byId = new Map(live.map((x) => [x.id, x]));
-      setCart((prev) => prev.filter((i) => byId.has(i.produkId)).map((i) => ({ ...i, harga: byId.get(i.produkId).harga })));
+      setCart((prev) =>
+        prev
+          .filter((i) => byId.has(i.produkId))
+          .map((i) => ({ ...i, harga: byId.get(i.produkId).harga }))
+      );
     } catch (err) {
-      if (err.name !== 'AbortError') { setInitError(err); setLoadingProds(false); }
+      if (err.name !== 'AbortError') {
+        setInitError(err);
+        setLoadingProds(false);
+      }
     } finally {
       setLoadingInit(false);
     }
   }, []);
 
-  useEffect(() => { const c = new AbortController(); loadInit(c.signal); return () => c.abort(); }, [loadInit]);
+  useEffect(() => {
+    const c = new AbortController();
+    loadInit(c.signal);
+    return () => c.abort();
+  }, [loadInit]);
 
   useEffect(() => {
     if (!gameId) return undefined;
@@ -105,13 +120,22 @@ export default function GameTopupPage() {
         setSelectedId((prev) => (prev && list.some((p) => p.id === prev) ? prev : list[0]?.id || null));
         setQty(1);
       })
-      .catch((err) => { if (err.name !== 'AbortError') setError(err); })
+      .catch((err) => {
+        if (err.name !== 'AbortError') setError(err);
+      })
       .finally(() => setLoadingProds(false));
     return () => c.abort();
   }, [gameId]);
 
-  useEffect(() => { setProdSearch(searchParams.get('q') || ''); }, [searchParams]);
-  useEffect(() => { if (hash === '#checkout' && !loadingInit) checkoutRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [hash, loadingInit]);
+  useEffect(() => {
+    setProdSearch(searchParams.get('q') || '');
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (hash === '#checkout' && !loadingInit) {
+      checkoutRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [hash, loadingInit]);
 
   const visibleProducts = useMemo(() => {
     const q = prodSearch.trim().toLowerCase();
@@ -124,26 +148,62 @@ export default function GameTopupPage() {
   const summaryTotal = hasCart ? cart.reduce((s, i) => s + i.harga * i.jumlah, 0) : (selectedProd?.harga || 0) * qty;
   const summaryUnits = hasCart ? totalCartUnits : selectedProd ? qty : 0;
 
-  const setAccField = (k, v) => setAccounts((prev) => ({ ...prev, [gameId]: { ...account, [k]: v } }));
+  const setAccField = (k, v) => {
+    const isNumeric = (k === 'uid' && fields.uidNumeric) || (k === 'zone' && fields.zoneNumeric);
+    const cleaned = isNumeric ? v.replace(/\D/g, '') : v;
+    setAccounts((prev) => ({ ...prev, [gameId]: { ...account, [k]: cleaned } }));
+  };
   const clampQty = (v) => setQty(Math.max(1, Math.min(99, Math.floor(Number(v) || 1))));
 
   // [FITUR] Tambah & ubah item Keranjang Multi-Game (tersimpan di sessionStorage)
   const addToCart = () => {
-    if (!selectedProd) return setError('Pilih nominal paket terlebih dahulu.');
+    if (!selectedProd) {
+      setError('Pilih nominal paket terlebih dahulu.');
+      return;
+    }
     const uid = account.uid.trim();
-    if (!uid) return setError(`Isi ${fields.uid} pada Langkah 1 terlebih dahulu.`);
+    if (!uid) {
+      setError(`Isi ${fields.uid} pada Langkah 1 terlebih dahulu.`);
+      return;
+    }
     setError(null);
     setCart((prev) => {
       const idx = prev.findIndex((i) => i.produkId === selectedProd.id);
-      if (idx >= 0) return prev.map((i, k) => (k === idx ? { ...i, gameUserId: uid, gameZoneId: account.zone.trim(), jumlah: i.jumlah + qty } : i));
-      return [...prev, { produkId: selectedProd.id, namaProduk: selectedProd.nama, kodeGame: game?.kode || '', namaGame: game?.nama || '', harga: selectedProd.harga, gameUserId: uid, gameZoneId: account.zone.trim(), jumlah: qty }];
+      if (idx >= 0) {
+        return prev.map((i, k) => (
+          k === idx
+            ? { ...i, gameUserId: uid, gameZoneId: account.zone.trim(), jumlah: i.jumlah + qty }
+            : i
+        ));
+      }
+      return [
+        ...prev,
+        {
+          produkId: selectedProd.id,
+          namaProduk: selectedProd.nama,
+          kodeGame: game?.kode || '',
+          namaGame: game?.nama || '',
+          harga: selectedProd.harga,
+          gameUserId: uid,
+          gameZoneId: account.zone.trim(),
+          jumlah: qty,
+        },
+      ];
     });
     setToast(`${qty}x ${selectedProd.nama} ditambahkan ke keranjang.`);
     setQty(1);
   };
 
-  const updateCart = (id, delta) =>
-    setCart((prev) => prev.flatMap((i) => (i.produkId !== id ? [i] : i.jumlah + delta <= 0 ? [] : [{ ...i, jumlah: Math.min(99, i.jumlah + delta) }])));
+  const updateCart = (id, delta) => {
+    setCart((prev) =>
+      prev.flatMap((i) => {
+        if (i.produkId !== id) return [i];
+        const nextQty = i.jumlah + delta;
+        if (nextQty <= 0) return [];
+        return [{ ...i, jumlah: Math.min(99, nextQty) }];
+      })
+    );
+  };
 
   // [FITUR] Validasi form 5 langkah & buka Pop-up Konfirmasi Buat Pesanan
   const openConfirmModal = (e) => {
@@ -151,39 +211,92 @@ export default function GameTopupPage() {
     setError(null);
     let items = [];
     let preview = {};
+
     if (hasCart) {
-      items = cart.map((i) => ({ produkId: i.produkId, gameUserId: i.gameUserId, gameZoneId: i.gameZoneId || undefined, jumlah: i.jumlah }));
+      items = cart.map((i) => ({
+        produkId: i.produkId,
+        gameUserId: i.gameUserId,
+        gameZoneId: i.gameZoneId || undefined,
+        jumlah: i.jumlah,
+      }));
       preview = {
-        uid: cart[0].gameUserId, zone: cart[0].gameZoneId,
+        uid: cart[0].gameUserId,
+        zone: cart[0].gameZoneId,
         item: cart.length === 1 ? `${cart[0].namaProduk} (${cart[0].jumlah}x)` : `${cart[0].namaProduk} + ${cart.length - 1} lainnya`,
         product: cart.length === 1 ? cart[0].namaGame : `${cart[0].namaGame} & Multi-Game`,
       };
     } else {
       const uid = account.uid.trim();
-      if (!uid) { setError(`Isi ${fields.uid} pada Langkah 1.`); return document.getElementById('step-1')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-      if (!selectedProd) return setError('Pilih nominal paket pada Langkah 2.');
-      items = [{ produkId: selectedProd.id, gameUserId: uid, gameZoneId: account.zone.trim() || undefined, jumlah: qty }];
-      preview = { uid, zone: account.zone.trim(), item: `${selectedProd.nama}${qty > 1 ? ` (${qty}x)` : ''}`, product: game?.nama || 'Top-Up' };
+      if (!uid) {
+        setError(`Isi ${fields.uid} pada Langkah 1.`);
+        document.getElementById('step-1')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      if (!selectedProd) {
+        setError('Pilih nominal paket pada Langkah 2.');
+        return;
+      }
+      items = [
+        {
+          produkId: selectedProd.id,
+          gameUserId: uid,
+          gameZoneId: account.zone.trim() || undefined,
+          jumlah: qty,
+        },
+      ];
+      preview = {
+        uid,
+        zone: account.zone.trim(),
+        item: `${selectedProd.nama}${qty > 1 ? ` (${qty}x)` : ''}`,
+        product: game?.nama || 'Top-Up',
+      };
     }
+
     if (!nama.trim() || !kontak.trim()) {
       setError('Nama pembeli dan nomor WhatsApp wajib diisi pada Langkah 5.');
-      return document.getElementById('step-5')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      document.getElementById('step-5')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
     }
+    if (kontak.trim().length < 9) {
+      setError('Nomor WhatsApp minimal 9 digit angka pada Langkah 5.');
+      document.getElementById('step-5')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
     const payLabel = (options.paymentMethods || []).find((m) => m.value === metode)?.label || metode;
-    setTermsOk(true);
-    setDraft({ nama: nama.trim(), kontak: kontak.trim(), metode, payLabel, catatan: catatan.trim() || undefined, items, total: summaryTotal, ...preview });
+    setDraft({
+      nama: nama.trim(),
+      kontak: kontak.trim(),
+      metode,
+      payLabel,
+      catatan: catatan.trim() || undefined,
+      items,
+      total: summaryTotal,
+      ...preview,
+    });
   };
 
   // [FITUR] Kirim pesanan multi-item ke Backend (POST /api/orders) lalu arahkan ke halaman Invoice
   const confirmCreateOrder = async () => {
-    if (!draft || !termsOk || submitting) return;
+    if (!draft || submitting) return;
     setSubmitting(true);
     setError(null);
     try {
-      const phone = draft.kontak.startsWith('0') || draft.kontak.startsWith('+') ? draft.kontak : `0${draft.kontak}`;
-      const res = await api.createOrder({ namaPembeli: draft.nama, kontakPembeli: phone, metodeBayar: draft.metode, catatan: draft.catatan, items: draft.items });
+      const phone = draft.kontak.startsWith('0') || draft.kontak.startsWith('+')
+        ? draft.kontak
+        : `0${draft.kontak}`;
+      const res = await api.createOrder({
+        namaPembeli: draft.nama,
+        kontakPembeli: phone,
+        metodeBayar: draft.metode,
+        catatan: draft.catatan,
+        items: draft.items,
+      });
       const created = res.data;
-      const nextRecent = [{ id: created.id, kodePesanan: created.kodePesanan, totalHarga: created.totalHarga }, ...recentOrders.filter((r) => r.id !== created.id)].slice(0, 3);
+      const nextRecent = [
+        { id: created.id, kodePesanan: created.kodePesanan, totalHarga: created.totalHarga },
+        ...recentOrders.filter((r) => r.id !== created.id),
+      ].slice(0, 3);
       setRecentOrders(nextRecent);
       setCart([]);
       setDraft(null);
@@ -251,12 +364,12 @@ export default function GameTopupPage() {
                   <div className={`grid grid-cols-1 gap-4 ${fields.hasZone ? 'sm:grid-cols-2' : ''}`}>
                     <div>
                       <label htmlFor="topup-uid" className="block text-xs font-extrabold">{fields.uid}</label>
-                      <input id="topup-uid" type="text" value={account.uid} onChange={(e) => setAccField('uid', e.target.value)} placeholder={fields.uidPh} className={`font-mono-tabular ${inputCls}`} />
+                      <input id="topup-uid" type="text" inputMode={fields.uidNumeric ? 'numeric' : undefined} value={account.uid} onChange={(e) => setAccField('uid', e.target.value)} placeholder={fields.uidPh} className={`font-mono-tabular ${inputCls}`} />
                     </div>
                     {fields.hasZone && (
                       <div>
                         <label htmlFor="topup-zone" className="block text-xs font-extrabold">{fields.zone}</label>
-                        <input id="topup-zone" type="text" value={account.zone} onChange={(e) => setAccField('zone', e.target.value)} placeholder={fields.zonePh} className={`font-mono-tabular ${inputCls}`} />
+                        <input id="topup-zone" type="text" inputMode={fields.zoneNumeric ? 'numeric' : undefined} value={account.zone} onChange={(e) => setAccField('zone', e.target.value)} placeholder={fields.zonePh} className={`font-mono-tabular ${inputCls}`} />
                       </div>
                     )}
                   </div>
@@ -284,7 +397,11 @@ export default function GameTopupPage() {
                         return (
                           <button
                             key={p.id} type="button" role="radio" aria-checked={sel}
-                            onClick={() => { setSelectedId(p.id); setQty(1); setError(null); }}
+                            onClick={() => {
+                              setSelectedId(p.id);
+                              setQty(1);
+                              setError(null);
+                            }}
                             className={`flex min-h-[104px] flex-col justify-between rounded-[12px] border-2 p-3.5 text-left transition-all active:scale-[0.97] ${
                               sel ? 'border-[#0369A1] bg-[#F0FBFF] shadow-[0_0_0_2px_rgba(0,204,255,0.45)]' : 'border-[#D4D4D8] bg-[#F7FAFF] hover:border-[#0369A1] hover:bg-white'
                             }`}
@@ -356,7 +473,7 @@ export default function GameTopupPage() {
                       <label htmlFor="topup-kontak" className="block text-xs font-extrabold">No. WhatsApp</label>
                       <div className="mt-1.5 flex gap-2">
                         <span className="font-mono-tabular inline-flex items-center rounded-[10px] border-2 border-[#D4D4D8] bg-[#F4F4F5] px-3 text-xs font-extrabold">+62</span>
-                        <input id="topup-kontak" type="tel" inputMode="numeric" value={kontak} onChange={(e) => setKontak(e.target.value)} placeholder="81234567890" className="font-mono-tabular h-11 flex-1 rounded-[10px] border-2 border-[#D4D4D8] bg-[#F7FAFF] px-3.5 text-sm font-semibold focus:border-[#0369A1] focus:bg-white focus:outline-none" />
+                        <input id="topup-kontak" type="tel" inputMode="numeric" maxLength={15} value={kontak} onChange={(e) => setKontak(e.target.value.replace(/\D/g, '').slice(0, 15))} placeholder="81234567890" className="font-mono-tabular h-11 flex-1 rounded-[10px] border-2 border-[#D4D4D8] bg-[#F7FAFF] px-3.5 text-sm font-semibold focus:border-[#0369A1] focus:bg-white focus:outline-none" />
                       </div>
                     </div>
                   </div>
@@ -464,14 +581,8 @@ export default function GameTopupPage() {
           { label: 'Pembayaran', value: draft.payLabel, accent: true },
         ] : []}
         totalValue={draft ? formatRupiah(draft.total) : ''}
-        extraContent={
-          <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-[11px] leading-relaxed text-[#3F3F46]">
-            <input type="checkbox" checked={termsOk} onChange={(e) => setTermsOk(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#0369A1]" />
-            <span>Dengan mengklik <strong className="text-[#111111]">Pesan Sekarang</strong>, kamu menyetujui <span className="font-bold text-[#0369A1]">Syarat &amp; Ketentuan</span>.</span>
-          </label>
-        }
         primaryLabel={submitting ? 'Membuat Pesanan...' : 'Pesan Sekarang!'}
-        primaryDisabled={!termsOk || submitting}
+        primaryDisabled={submitting}
         onPrimary={confirmCreateOrder}
         secondaryLabel="Batalkan"
         onClose={() => !submitting && setDraft(null)}

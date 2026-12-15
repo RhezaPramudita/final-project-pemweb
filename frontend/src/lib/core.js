@@ -136,34 +136,113 @@ export const api = {
 
 // [FITUR] Konfigurasi status pesanan, peta visual game, & formatter Rupiah/tanggal
 const makeStatus = (label, titleCase, hex, darkText = true, description = label) => ({
-  label, shortLabel: label, titleCase, color: hex, bgHex: hex, barColor: hex, dotColorHex: hex,
+  label,
+  shortLabel: label,
+  titleCase,
+  color: hex,
+  bgHex: hex,
+  barColor: hex,
+  dotColorHex: hex,
   textHex: darkText ? '#111111' : '#FFFFFF',
   bgClass: `bg-[${hex}] ${darkText ? 'text-[#111111]' : 'text-white'} border-[#111111]`,
   dotClass: darkText ? 'bg-[#111111]' : 'bg-white',
   description,
 });
 
-const CANCELLED = makeStatus('DIBATALKAN', 'Dibatalkan', '#0369A1', false, 'Pesanan dibatalkan');
-
 export const STATUS_CONFIG = {
-  MENUNGGU: makeStatus('MENUNGGU PEMBAYARAN', 'Menunggu Pembayaran', '#7DD3FC', true, 'Menunggu pembayaran'),
-  DIPROSES: makeStatus('MENUNGGU PEMBAYARAN', 'Menunggu Pembayaran', '#38BDF8', true, 'Menunggu konfirmasi'),
+  MENUNGGU: makeStatus('MENUNGGU', 'Menunggu', '#7DD3FC', true, 'Menunggu pembayaran'),
+  DIPROSES: makeStatus('DIPROSES', 'Diproses', '#38BDF8', true, 'Sedang diproses'),
   SELESAI: makeStatus('SELESAI', 'Selesai', '#00CCFF', true, 'Pesanan selesai'),
-  DIBATALKAN: CANCELLED,
-  REFUND: CANCELLED,
+  DIBATALKAN: makeStatus('DIBATALKAN', 'Dibatalkan', '#0369A1', false, 'Pesanan dibatalkan'),
+  REFUND: makeStatus('REFUND', 'Refund', '#111111', false, 'Pesanan di-refund'),
 };
 
 export const PAYMENT_LABELS = { QRIS: 'QRIS', TRANSFER_BANK: 'Transfer', EWALLET: 'E-Wallet' };
 
-const DONE_ACT = { label: 'Selesaikan Pesanan', confirmTitle: 'Selesaikan pesanan ini?', confirmDesc: 'Status pesanan diubah menjadi Selesai.', tone: 'cyan' };
-const CANCEL_ACT = { label: 'Batalkan', confirmTitle: 'Batalkan pesanan ini?', confirmDesc: 'Status pesanan diubah menjadi Dibatalkan.', tone: 'danger' };
-export const ACTION_CONFIG = { PROSES: DONE_ACT, SELESAI: { ...DONE_ACT, label: 'Tandai Selesai' }, BATALKAN: CANCEL_ACT, REFUND: CANCEL_ACT };
+export const ACTION_CONFIG = {
+  PROSES: {
+    label: 'Proses Pesanan',
+    confirmTitle: 'Proses pesanan ini?',
+    confirmDesc: 'Status berubah ke Diproses dan stok semua item dikurangi secara atomik.',
+    tone: 'cyan',
+  },
+  SELESAI: {
+    label: 'Tandai Selesai',
+    confirmTitle: 'Selesaikan pesanan ini?',
+    confirmDesc: 'Status pesanan diubah menjadi Selesai (status final).',
+    tone: 'cyan',
+  },
+  BATALKAN: {
+    label: 'Batalkan',
+    confirmTitle: 'Batalkan pesanan ini?',
+    confirmDesc: 'Status pesanan diubah menjadi Dibatalkan (stok tidak berubah).',
+    tone: 'danger',
+  },
+  REFUND: {
+    label: 'Refund & Pulihkan Stok',
+    confirmTitle: 'Refund pesanan ini?',
+    confirmDesc: 'Status berubah ke Refund dan stok semua item dikembalikan secara atomik.',
+    tone: 'danger',
+  },
+};
 
 export const GAME_LOGO_MAP = {
-  VALO: { key: 'VALO', src: '/logos/valorant.png', banner: '/store-art/bg-valorant.webp', cardArt: '/store-art/game-valorant.jpg', publisher: 'Riot Games', genre: 'FPS', hot: true, alt: 'Logo Valorant', bg: '#FFFFFF', accent: '#0369A1', chromeTone: 'blue', eventTitle: 'Snowfall Bundle' },
-  MLBB: { key: 'MLBB', src: '/logos/mlbb.png', banner: '/store-art/bg-mlbb.jpg', cardArt: '/store-art/game-mlbb.webp', publisher: 'Moonton', genre: 'MOBA', hot: true, alt: 'Logo Mobile Legends', bg: '#111111', accent: '#00CCFF', chromeTone: 'cyan', eventTitle: 'SpongeBob x MLBB' },
-  GI: { key: 'GI', src: '/logos/genshin.png', banner: '/store-art/bg-genshin.jpg', cardArt: '/store-art/game-genshin.webp', publisher: 'HoYoverse', genre: 'RPG', hot: false, alt: 'Logo Genshin Impact', bg: '#FFFFFF', accent: '#00CCFF', chromeTone: 'cyan', eventTitle: 'The Lone Light Knocks at Night' },
-  FF: { key: 'FF', src: '/logos/freefire.png', banner: '/store-art/bg-freefire.jpg', cardArt: '/store-art/game-freefire.webp', publisher: 'Garena', genre: 'Battle Royale', hot: false, alt: 'Logo Free Fire', bg: '#FFFFFF', accent: '#0369A1', chromeTone: 'blue', eventTitle: 'Theatre of Torment' },
+  VALO: {
+    key: 'VALO',
+    src: '/logos/valorant.png',
+    banner: '/store-art/bg-valorant.webp',
+    cardArt: '/store-art/game-valorant.jpg',
+    publisher: 'Riot Games',
+    genre: 'FPS',
+    hot: true,
+    alt: 'Logo Valorant',
+    bg: '#FFFFFF',
+    accent: '#0369A1',
+    chromeTone: 'blue',
+    eventTitle: 'Snowfall Bundle',
+  },
+  MLBB: {
+    key: 'MLBB',
+    src: '/logos/mlbb.png',
+    banner: '/store-art/bg-mlbb.jpg',
+    cardArt: '/store-art/game-mlbb.webp',
+    publisher: 'Moonton',
+    genre: 'MOBA',
+    hot: true,
+    alt: 'Logo Mobile Legends',
+    bg: '#111111',
+    accent: '#00CCFF',
+    chromeTone: 'cyan',
+    eventTitle: 'SpongeBob x MLBB',
+  },
+  GI: {
+    key: 'GI',
+    src: '/logos/genshin.png',
+    banner: '/store-art/bg-genshin.jpg',
+    cardArt: '/store-art/game-genshin.webp',
+    publisher: 'HoYoverse',
+    genre: 'RPG',
+    hot: false,
+    alt: 'Logo Genshin Impact',
+    bg: '#FFFFFF',
+    accent: '#00CCFF',
+    chromeTone: 'cyan',
+    eventTitle: 'The Lone Light Knocks at Night',
+  },
+  FF: {
+    key: 'FF',
+    src: '/logos/freefire.png',
+    banner: '/store-art/bg-freefire.jpg',
+    cardArt: '/store-art/game-freefire.webp',
+    publisher: 'Garena',
+    genre: 'Battle Royale',
+    hot: false,
+    alt: 'Logo Free Fire',
+    bg: '#FFFFFF',
+    accent: '#0369A1',
+    chromeTone: 'blue',
+    eventTitle: 'Theatre of Torment',
+  },
 };
 
 export function resolveGameLogoKey(codeOrName) {
@@ -182,9 +261,15 @@ export function getGameVisualMeta(game) {
   const m = key ? GAME_LOGO_MAP[key] : null;
   return {
     key: key || String(game?.kode || 'GAME').toUpperCase(),
-    src: m?.src || null, banner: m?.banner || '/store-art/bg-mlbb.jpg', cardArt: m?.cardArt || '/store-art/game-mlbb.webp',
-    publisher: m?.publisher || 'Official Top-Up', genre: m?.genre || 'Top Up', hot: Boolean(m?.hot),
-    bg: m?.bg || '#111111', accent: m?.accent || '#00CCFF', chromeTone: m?.chromeTone || 'cyan',
+    src: m?.src || null,
+    banner: m?.banner || '/store-art/bg-mlbb.jpg',
+    cardArt: m?.cardArt || '/store-art/game-mlbb.webp',
+    publisher: m?.publisher || 'Official Top-Up',
+    genre: m?.genre || 'Top Up',
+    hot: Boolean(m?.hot),
+    bg: m?.bg || '#111111',
+    accent: m?.accent || '#00CCFF',
+    chromeTone: m?.chromeTone || 'cyan',
     eventTitle: m?.eventTitle || game?.nama || 'Event Spesial',
   };
 }
@@ -223,7 +308,9 @@ export function useSessionState(key, fallback = []) {
     try {
       window.sessionStorage.setItem(key, JSON.stringify(value));
       window.dispatchEvent(new CustomEvent('madtpedia-session-sync', { detail: { key } }));
-    } catch { /* ignore */ }
+    } catch {
+      // abaikan error penyimpanan browser (mode privat/kuota penuh)
+    }
   }, [key, value]);
   return [value, setValue];
 }
@@ -231,8 +318,19 @@ export function useSessionState(key, fallback = []) {
 export function useDismiss(ref, open, onClose) {
   useEffect(() => {
     if (!open) return undefined;
-    const onOut = (e) => { if (ref?.current && !ref.current.contains(e.target)) onClose(); };
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+
+    const onOut = (e) => {
+      if (ref?.current && !ref.current.contains(e.target)) {
+        onClose();
+      }
+    };
+
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+
     document.addEventListener('mousedown', onOut);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -253,7 +351,11 @@ export function useFeedback(initialToast = null) {
   }, [toast]);
 
   const copy = useCallback(async (key, text, label) => {
-    try { await navigator.clipboard.writeText(String(text)); } catch { /* ignore */ }
+    try {
+      await navigator.clipboard.writeText(String(text));
+    } catch {
+      // abaikan jika izin clipboard tidak tersedia
+    }
     setCopiedKey(key);
     window.setTimeout(() => setCopiedKey(''), 2000);
     setToast(`${label} disalin.`);
