@@ -1,6 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AnimatePresence, motion, useMotionValue, useReducedMotion, useScroll, useSpring } from 'framer-motion';
+import {
+  AnimatePresence,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useScroll,
+  useSpring,
+} from 'framer-motion';
 import { GAME_LOGO_MAP, STATUS_CONFIG, resolveGameLogoKey, useDismiss } from '../lib/core.js';
 
 // [FITUR] Komponen UI bersama (PoolWindow, TactileButton, StatusBadge, GameLogo, PoolSelect) dipakai Toko & Admin
@@ -14,29 +21,57 @@ const WIN_TONES = {
   gold: { bar: 'madt-grad-brand text-[#111111]', ...LIGHT_G },
   mint: { bar: 'bg-[#7DD3FC] text-[#111111]', ...LIGHT_G },
   white: { bar: 'bg-white text-[#111111]', ...LIGHT_G },
-  dark: { bar: 'bg-[#111111] text-white', grip: 'bg-white/30', box: 'border-white bg-[#111111]', dot: 'bg-[#00CCFF]' },
+  dark: {
+    bar: 'bg-[#111111] text-white',
+    grip: 'bg-white/30',
+    box: 'border-white bg-[#111111]',
+    dot: 'bg-[#00CCFF]',
+  },
 };
 
 export function PoolWindow({
-  title, tone = 'white', rightSlot = null, shadow = 'ink', darkBody = false,
-  compact = false, showDot = true, className = '', bodyClassName = '', children, as: Tag = 'section', ...rest
+  title,
+  tone = 'white',
+  rightSlot = null,
+  shadow = 'ink',
+  darkBody = false,
+  compact = false,
+  showDot = true,
+  className = '',
+  bodyClassName = '',
+  children,
+  as: Tag = 'section',
+  ...rest
 }) {
   const p = WIN_TONES[tone] || WIN_TONES.white;
-  const shell = shadow === 'cyan' ? 'pool-window-dark' : darkBody ? 'pool-window bg-[#111111] text-white' : 'pool-window';
+  const shell =
+    shadow === 'cyan'
+      ? 'pool-window-dark'
+      : darkBody
+        ? 'pool-window bg-[#111111] text-white'
+        : 'pool-window';
   const Grip = () => (
     <div className="hidden min-w-[12px] flex-1 flex-col gap-[3px] sm:flex" aria-hidden="true">
-      {[0, 1, 2].map((i) => <span key={i} className={`block h-[1.5px] w-full ${p.grip}`} />)}
+      {[0, 1, 2].map((i) => (
+        <span key={i} className={`block h-[1.5px] w-full ${p.grip}`} />
+      ))}
     </div>
   );
   return (
     <Tag className={`${shell} ${className}`} {...rest}>
-      <div className={`flex items-center gap-2.5 rounded-t-[4px] border-b-2 border-[#111111] ${compact ? 'px-3 py-2' : 'px-3.5 py-2'} ${p.bar}`}>
+      <div
+        className={`flex items-center gap-2.5 rounded-t-[4px] border-b-2 border-[#111111] ${compact ? 'px-3 py-2' : 'px-3.5 py-2'} ${p.bar}`}
+      >
         <div className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
           <span className={`block h-3 w-3 border-[1.5px] ${p.box}`} />
           {showDot && <span className={`hidden h-[5px] w-[5px] sm:block ${p.dot}`} />}
         </div>
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <Grip /><span className="font-mono-tabular truncate text-[11px] font-bold tracking-[0.06em] uppercase">{title}</span><Grip />
+          <Grip />
+          <span className="font-mono-tabular truncate text-[11px] font-bold tracking-[0.06em] uppercase">
+            {title}
+          </span>
+          <Grip />
         </div>
         {rightSlot && <div className="flex shrink-0 items-center gap-2">{rightSlot}</div>}
       </div>
@@ -90,11 +125,25 @@ export function TactileButton({
 
 // --- 3. STATUS BADGE & GAME LOGO ---
 export function StatusBadge({ status, size = 'md', tilted = false, className = '' }) {
-  const cfg = STATUS_CONFIG[status] || { label: status || 'UNKNOWN', bgClass: 'bg-[#D4D4D8] text-[#111111] border-[#111111]' };
-  const sz = size === 'sm' ? 'px-2 py-0.5 text-[10px] gap-1.5' : size === 'lg' ? 'px-3 py-1 text-xs gap-2' : 'px-2.5 py-0.5 text-[11px] gap-1.5';
+  const cfg = STATUS_CONFIG[status] || {
+    label: status || 'UNKNOWN',
+    bgClass: 'bg-[#D4D4D8] text-[#111111] border-[#111111]',
+  };
+  const sz =
+    size === 'sm'
+      ? 'px-2 py-0.5 text-[10px] gap-1.5'
+      : size === 'lg'
+        ? 'px-3 py-1 text-xs gap-2'
+        : 'px-2.5 py-0.5 text-[11px] gap-1.5';
   return (
-    <span style={tilted ? { transform: 'rotate(-4deg)' } : undefined} className={`font-mono-tabular inline-flex items-center whitespace-nowrap rounded-[3px] border-2 font-bold tracking-[0.05em] uppercase shadow-[2px_2px_0_#111111] ${cfg.bgClass} ${sz} ${tilted ? 'toy-sticker toy-sticker-interactive' : ''} ${className}`}>
-      <span className={`h-[5px] w-[5px] shrink-0 ${cfg.dotClass || 'bg-[#111111]'}`} aria-hidden="true" />
+    <span
+      style={tilted ? { transform: 'rotate(-4deg)' } : undefined}
+      className={`font-mono-tabular inline-flex items-center whitespace-nowrap rounded-[3px] border-2 font-bold tracking-[0.05em] uppercase shadow-[2px_2px_0_#111111] ${cfg.bgClass} ${sz} ${tilted ? 'toy-sticker toy-sticker-interactive' : ''} ${className}`}
+    >
+      <span
+        className={`h-[5px] w-[5px] shrink-0 ${cfg.dotClass || 'bg-[#111111]'}`}
+        aria-hidden="true"
+      />
       <span>{cfg.label}</span>
     </span>
   );
@@ -107,19 +156,56 @@ const LOGO_SZ = {
   lg: ['h-12 w-12 p-1.5', 34],
   xl: ['h-14 w-14 p-1.5', 42],
 };
-export function GameLogo({ code, name, size = 'md', tilt = 0, shadow = true, interactive = false, className = '' }) {
+export function GameLogo({
+  code,
+  name,
+  size = 'md',
+  tilt = 0,
+  shadow = true,
+  interactive = false,
+  className = '',
+}) {
   const key = resolveGameLogoKey(code || name);
   const meta = key ? GAME_LOGO_MAP[key] : null;
   const [boxCls, px] = LOGO_SZ[size] || LOGO_SZ.md;
   return (
-    <span style={{ backgroundColor: meta?.bg || '#111111', transform: tilt ? `rotate(${tilt}deg)` : undefined }} className={`toy-sticker ${interactive ? 'toy-sticker-spin' : ''} inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[4px] border-2 border-[#111111] ${shadow ? 'shadow-[2px_2px_0_#111111]' : ''} ${boxCls} ${className}`}>
-      {meta ? <img src={meta.src} alt={name ? `Logo ${name}` : meta.alt} width={px} height={px} className="h-full w-full object-contain select-none" /> : <span className="font-display text-[10px] leading-none text-[#00CCFF]">{String(code || name || 'GM').toUpperCase().slice(0, 4)}</span>}
+    <span
+      style={{
+        backgroundColor: meta?.bg || '#111111',
+        transform: tilt ? `rotate(${tilt}deg)` : undefined,
+      }}
+      className={`toy-sticker ${interactive ? 'toy-sticker-spin' : ''} inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[4px] border-2 border-[#111111] ${shadow ? 'shadow-[2px_2px_0_#111111]' : ''} ${boxCls} ${className}`}
+    >
+      {meta ? (
+        <img
+          src={meta.src}
+          alt={name ? `Logo ${name}` : meta.alt}
+          width={px}
+          height={px}
+          className="h-full w-full object-contain select-none"
+        />
+      ) : (
+        <span className="font-display text-[10px] leading-none text-[#00CCFF]">
+          {String(code || name || 'GM')
+            .toUpperCase()
+            .slice(0, 4)}
+        </span>
+      )}
     </span>
   );
 }
 
 // --- 4. POOL SELECT ---
-export function PoolSelect({ id, ariaLabel, value, onChange, options = [], placeholder = 'Pilih...', className = '', disabled = false }) {
+export function PoolSelect({
+  id,
+  ariaLabel,
+  value,
+  onChange,
+  options = [],
+  placeholder = 'Pilih...',
+  className = '',
+  disabled = false,
+}) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
   const listId = useId();
@@ -129,12 +215,32 @@ export function PoolSelect({ id, ariaLabel, value, onChange, options = [], place
 
   return (
     <div ref={rootRef} className={`relative ${className}`}>
-      <button id={id} type="button" disabled={disabled} aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} onClick={() => !disabled && setOpen((v) => !v)} className="flex h-11 w-full items-center justify-between gap-2 rounded-[4px] border-2 border-[#111111] bg-white px-3 text-left text-xs font-bold hover:bg-[#FAFAFA] disabled:opacity-45">
+      <button
+        id={id}
+        type="button"
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => !disabled && setOpen((v) => !v)}
+        className="flex h-11 w-full items-center justify-between gap-2 rounded-[4px] border-2 border-[#111111] bg-white px-3 text-left text-xs font-bold hover:bg-[#FAFAFA] disabled:opacity-45"
+      >
         <span className="truncate">{sel ? sel.label : placeholder}</span>
-        <svg viewBox="0 0 12 12" fill="none" className={`h-3 w-3 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}><path d="M2 4L6 8L10 4" stroke="#111111" strokeWidth="2.2" /></svg>
+        <svg
+          viewBox="0 0 12 12"
+          fill="none"
+          className={`h-3 w-3 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+        >
+          <path d="M2 4L6 8L10 4" stroke="#111111" strokeWidth="2.2" />
+        </svg>
       </button>
       {open && (
-        <ul id={listId} role="listbox" className="absolute inset-x-0 z-50 mt-1.5 max-h-60 overflow-y-auto rounded-[4px] border-2 border-[#111111] bg-white py-1 shadow-[3px_3px_0_#111111]">
+        <ul
+          id={listId}
+          role="listbox"
+          className="absolute inset-x-0 z-50 mt-1.5 max-h-60 overflow-y-auto rounded-[4px] border-2 border-[#111111] bg-white py-1 shadow-[3px_3px_0_#111111]"
+        >
           {options.map((opt) => {
             const isSel = String(opt.value) === strVal;
             return (
@@ -148,7 +254,9 @@ export function PoolSelect({ id, ariaLabel, value, onChange, options = [], place
                   className={`flex min-h-[38px] w-full items-center justify-between px-3 py-2 text-left text-xs font-bold ${isSel ? 'bg-[#00CCFF]' : 'hover:bg-[#F4F4F5]'}`}
                 >
                   <span className="truncate">{opt.label}</span>
-                  {isSel && <span className="font-mono-tabular text-[10px] font-extrabold">OK</span>}
+                  {isSel && (
+                    <span className="font-mono-tabular text-[10px] font-extrabold">OK</span>
+                  )}
                 </button>
               </li>
             );
@@ -165,7 +273,13 @@ export function LoadingState({ variant = 'page', label = 'MEMUAT DATA...' }) {
     return (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
         {[0, 1, 2, 3].map((i) => (
-          <PoolWindow key={i} title={`SLOT 0${i + 1}`} tone={i % 2 === 0 ? 'cyan' : 'blue'} compact bodyClassName="p-4 space-y-3 bg-white">
+          <PoolWindow
+            key={i}
+            title={`SLOT 0${i + 1}`}
+            tone={i % 2 === 0 ? 'cyan' : 'blue'}
+            compact
+            bodyClassName="p-4 space-y-3 bg-white"
+          >
             <div className="h-6 w-24 animate-pulse rounded bg-[#E4E4E7]" />
             <div className="h-4 w-full animate-pulse rounded bg-[#F4F4F5]" />
           </PoolWindow>
@@ -174,7 +288,13 @@ export function LoadingState({ variant = 'page', label = 'MEMUAT DATA...' }) {
     );
   }
   return (
-    <PoolWindow title="MADTPEDIA SYNC" tone="cyan" shadow="cyan" darkBody bodyClassName="bg-[#111111] p-6 space-y-3">
+    <PoolWindow
+      title="MADTPEDIA SYNC"
+      tone="cyan"
+      shadow="cyan"
+      darkBody
+      bodyClassName="bg-[#111111] p-6 space-y-3"
+    >
       <p className="font-mono-tabular text-xs font-bold text-[#00CCFF] uppercase">{label}</p>
       <div className="h-3.5 w-full animate-pulse rounded bg-[#27272A]" />
       <div className="h-3.5 w-4/5 animate-pulse rounded bg-[#0369A1]" />
@@ -182,12 +302,28 @@ export function LoadingState({ variant = 'page', label = 'MEMUAT DATA...' }) {
   );
 }
 
-export function EmptyState({ chromeTitle = '0 HASIL', title = 'Data kosong', description = 'Ubah kata kunci atau reset filter.', actionLabel, onAction, compact = false }) {
+export function EmptyState({
+  chromeTitle = '0 HASIL',
+  title = 'Data kosong',
+  description = 'Ubah kata kunci atau reset filter.',
+  actionLabel,
+  onAction,
+  compact = false,
+}) {
   return (
-    <PoolWindow title={chromeTitle} tone="gold" compact={compact} bodyClassName={`bg-[#F4F4F5] text-center ${compact ? 'px-5 py-7' : 'px-6 py-11'}`}>
+    <PoolWindow
+      title={chromeTitle}
+      tone="gold"
+      compact={compact}
+      bodyClassName={`bg-[#F4F4F5] text-center ${compact ? 'px-5 py-7' : 'px-6 py-11'}`}
+    >
       <h3 className="text-lg font-extrabold">{title}</h3>
       <p className="mx-auto mt-2 max-w-md text-sm text-[#3F3F46]">{description}</p>
-      {actionLabel && onAction && <div className="mt-5"><TactileButton onClick={onAction}>{actionLabel}</TactileButton></div>}
+      {actionLabel && onAction && (
+        <div className="mt-5">
+          <TactileButton onClick={onAction}>{actionLabel}</TactileButton>
+        </div>
+      )}
     </PoolWindow>
   );
 }
@@ -198,17 +334,33 @@ export function ErrorAlert({ error, onDismiss, onRetry, actionNode, className = 
   const status = typeof error === 'object' ? error.status : null;
   const code = typeof error === 'object' ? error.code : null;
   return (
-    <div role="alert" className={`pool-window flex flex-col overflow-hidden sm:flex-row ${className}`}>
+    <div
+      role="alert"
+      className={`pool-window flex flex-col overflow-hidden sm:flex-row ${className}`}
+    >
       <div className="flex shrink-0 items-center justify-center gap-2 border-b-2 border-[#111111] bg-[#111111] px-5 py-3 sm:min-w-[96px] sm:flex-col sm:border-r-2 sm:border-b-0">
         <span className="font-display text-2xl text-[#00CCFF]">{status || 'ERR'}</span>
-        <span className="font-mono-tabular text-[10px] font-bold text-[#7DD3FC] uppercase">{status === 409 ? 'CONFLICT' : 'ALERT'}</span>
+        <span className="font-mono-tabular text-[10px] font-bold text-[#7DD3FC] uppercase">
+          {status === 409 ? 'CONFLICT' : 'ALERT'}
+        </span>
       </div>
       <div className="flex flex-1 flex-col justify-between gap-3 bg-[#F0FBFF] p-4 sm:flex-row sm:items-center">
-        <p className="text-sm font-bold text-[#0369A1]">{code ? `${code}: ` : ''}{msg}</p>
+        <p className="text-sm font-bold text-[#0369A1]">
+          {code ? `${code}: ` : ''}
+          {msg}
+        </p>
         <div className="flex shrink-0 gap-2">
-          {onRetry && <TactileButton variant="dark" size="sm" onClick={onRetry}>Coba Lagi</TactileButton>}
+          {onRetry && (
+            <TactileButton variant="dark" size="sm" onClick={onRetry}>
+              Coba Lagi
+            </TactileButton>
+          )}
           {actionNode}
-          {onDismiss && <TactileButton variant="secondary" size="sm" onClick={onDismiss}>Tutup</TactileButton>}
+          {onDismiss && (
+            <TactileButton variant="secondary" size="sm" onClick={onDismiss}>
+              Tutup
+            </TactileButton>
+          )}
         </div>
       </div>
     </div>
@@ -219,9 +371,22 @@ export function ToastBanner({ message, onDismiss }) {
   return (
     <AnimatePresence>
       {message && (
-        <motion.div role="status" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="mb-5 flex items-center justify-between gap-3 rounded-[10px] border-2 border-[#111111] bg-[#00CCFF] px-4 py-3 text-sm font-bold text-[#111111] shadow-[3px_3px_0_#111111]">
+        <motion.div
+          role="status"
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          className="mb-5 flex items-center justify-between gap-3 rounded-[10px] border-2 border-[#111111] bg-[#00CCFF] px-4 py-3 text-sm font-bold text-[#111111] shadow-[3px_3px_0_#111111]"
+        >
           <span>{message}</span>
-          <button type="button" onClick={onDismiss} aria-label="Tutup" className="font-mono-tabular flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border-2 border-[#111111] bg-white text-xs font-extrabold hover:bg-[#111111] hover:text-white">X</button>
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label="Tutup"
+            className="font-mono-tabular flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border-2 border-[#111111] bg-white text-xs font-extrabold hover:bg-[#111111] hover:text-white"
+          >
+            X
+          </button>
         </motion.div>
       )}
     </AnimatePresence>
@@ -247,8 +412,16 @@ export function HeroTilt3D({ children, maxTilt = 3.5, className = '' }) {
     ry.set(0);
   };
   return (
-    <div ref={ref} onPointerMove={onMove} onPointerLeave={onLeave} style={{ perspective: 1100 }} className={className}>
-      <motion.div style={reduced ? undefined : { rotateX, rotateY }} className="h-full w-full">{children}</motion.div>
+    <div
+      ref={ref}
+      onPointerMove={onMove}
+      onPointerLeave={onLeave}
+      style={{ perspective: 1100 }}
+      className={className}
+    >
+      <motion.div style={reduced ? undefined : { rotateX, rotateY }} className="h-full w-full">
+        {children}
+      </motion.div>
     </div>
   );
 }
@@ -257,7 +430,9 @@ export function RollingText({ children, className = '' }) {
   return (
     <span className={`rolling-text-wrap ${className}`}>
       <span className="rolling-text-primary">{children}</span>
-      <span className="rolling-text-clone" aria-hidden="true">{children}</span>
+      <span className="rolling-text-clone" aria-hidden="true">
+        {children}
+      </span>
     </span>
   );
 }
@@ -265,7 +440,13 @@ export function RollingText({ children, className = '' }) {
 export function ScrollReveal({ children, index = 0, className = '' }) {
   const reduced = useReducedMotion();
   return (
-    <motion.div initial={{ opacity: 0, y: reduced ? 0 : 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.06 }} transition={{ duration: 0.25, delay: Math.min(index * 0.04, 0.14) }} className={className}>
+    <motion.div
+      initial={{ opacity: 0, y: reduced ? 0 : 12 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.06 }}
+      transition={{ duration: 0.25, delay: Math.min(index * 0.04, 0.14) }}
+      className={className}
+    >
       {children}
     </motion.div>
   );
@@ -276,7 +457,13 @@ export function ScrollProgressBar() {
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, { stiffness: 260, damping: 32 });
   if (reduced) return null;
-  return <motion.div aria-hidden="true" style={{ scaleX, transformOrigin: '0% 50%' }} className="pointer-events-none h-[2px] w-full bg-[#00CCFF]" />;
+  return (
+    <motion.div
+      aria-hidden="true"
+      style={{ scaleX, transformOrigin: '0% 50%' }}
+      className="pointer-events-none h-[2px] w-full bg-[#00CCFF]"
+    />
+  );
 }
 
 // [FITUR] Animasi Orbit Logo Hero MADTPEDIA
@@ -324,10 +511,30 @@ export function HeroOrbitLogo() {
   }, [reduced]);
 
   return (
-    <div ref={stageRef} className="relative my-5 flex h-[240px] w-[320px] max-w-full items-center justify-center sm:my-7 sm:h-[310px] sm:w-[460px]">
-      <img src="/logos/madtpedia-logo.png" alt="Logo MADTPEDIA" width={156} height={224} className="madt-float relative z-10 h-[156px] w-auto object-contain drop-shadow-[0_0_16px_rgba(0,204,255,0.38)] select-none sm:h-[208px]" />
+    <div
+      ref={stageRef}
+      className="relative my-5 flex h-[240px] w-[320px] max-w-full items-center justify-center sm:my-7 sm:h-[310px] sm:w-[460px]"
+    >
+      <img
+        src="/logos/madtpedia-logo.png"
+        alt="Logo MADTPEDIA"
+        width={156}
+        height={224}
+        className="madt-float relative z-10 h-[156px] w-auto object-contain drop-shadow-[0_0_16px_rgba(0,204,255,0.38)] select-none sm:h-[208px]"
+      />
       {FACES.map((f, idx) => (
-        <img key={f.src} ref={(el) => { faceRefs.current[idx] = el; }} src={f.src} alt="" width={88} height={88} aria-hidden="true" className="pointer-events-none absolute h-[64px] w-[64px] object-contain sm:h-[88px] sm:w-[88px]" />
+        <img
+          key={f.src}
+          ref={(el) => {
+            faceRefs.current[idx] = el;
+          }}
+          src={f.src}
+          alt=""
+          width={88}
+          height={88}
+          aria-hidden="true"
+          className="pointer-events-none absolute h-[64px] w-[64px] object-contain sm:h-[88px] sm:w-[88px]"
+        />
       ))}
     </div>
   );

@@ -124,6 +124,8 @@ final-project-pemweb/
 │   │   ├── app.js
 │   │   └── server.js
 │   └── tests/              # health, seed, catalog, orderQuery, orderTransaction, scenarios
+├── docs/
+│   └── screenshots/        # Tangkapan layar tampilan aplikasi MADTPEDIA (Pembeli & Admin)
 ├── frontend/
 │   ├── src/
 │   │   ├── components/     # Shell.jsx, ui.jsx, admin/ConfirmModal.jsx, admin/DarioDecor.jsx
@@ -226,6 +228,26 @@ cd backend
 npm test
 ```
 
+Hasil eksekusi terakhir (`14/14` uji lulus, `0` gagal):
+
+```text
+✔ GET /api/options returns games (including aktif flag), 5 statuses, and 3 payment methods
+✔ CRUD /api/games validates input, generates slug, rejects duplicate & delete with products (409)
+✔ CRUD /api/products filters correctly, validates harga/stok, and protects ordered product (409)
+✔ GET /api/health returns 200 and standard data envelope
+✔ unknown route returns 404 standard error envelope
+✔ GET /api/orders supports search (kodePesanan, namaPembeli, gameUserId), filters, sorting, and pagination
+✔ GET /api/orders/:id supports numeric ID and kodePesanan lookup with allowedActions
+✔ POST /api/orders rejects invalid payloads, duplicates, inactive product, and excess qty
+✔ positive flow + rollback when second order hits insufficient stock
+✔ concurrent double PROSES only deducts stock once and SELESAI locks final state
+✔ Skenario 1 (Positive Case): order multi-item -> PROSES -> SELESAI tersimpan & stok berkurang
+✔ Skenario 2 (Negative Case & Idempotency): rollback penuh saat stok kurang, tolak proses ulang, & refund pulihkan stok
+✔ Skenario 3 (Dashboard Lintas Halaman): rekap dashboard cocok 100% dengan semua halaman pagination & filter
+✔ seeded database satisfies brief minimums and data integrity
+ℹ tests 14 | pass 14 | fail 0
+```
+
 Rincian skenario dan panduan verifikasi melalui UI:
 
 ### Skenario 1: Alur berhasil (positive case)
@@ -254,6 +276,36 @@ Rincian skenario dan panduan verifikasi melalui UI:
   2. Cek total pesanan dan jumlah nominal di halaman 1 (`1-10`) dan halaman 2 (`11-15`), atau atur limit ke `5 / hal` agar terbentuk 3 halaman.
   3. Klik tombol **Bandingkan di Dashboard** (membawa parameter filter yang sama ke `/admin`).
   4. Pastikan kartu **Total Nilai Filter** (`15 order`, `Rp 2.247.000` pada seed awal) dan rekap **5 Status Lintas Halaman** (termasuk `SELESAI` sebesar `Rp 705.000`) menghitung seluruh 15 pesanan lintas halaman, bukan hanya 10 pesanan di halaman pertama. Terapkan filter game (misalnya Mobile Legends) lalu verifikasi lagi kecocokan jumlah pesanan antara `/admin` dan `/admin/orders`.
+
+## Tangkapan layar aplikasi
+
+### Beranda Etalase Pembeli (`/`)
+
+![Beranda Etalase MADTPEDIA](docs/screenshots/storefront-home.png)
+
+### Halaman Top-Up & Keranjang Multi-Game (`/topup/:slug`)
+
+![Halaman Top-Up MADTPEDIA](docs/screenshots/storefront-topup.png)
+
+### Invoice & Pembayaran Pembeli (`/orders/:id?mode=buyer`)
+
+![Invoice Pembeli MADTPEDIA](docs/screenshots/order-detail-buyer.png)
+
+### Detail Pesanan Admin, Stok & Log Status (`/orders/:id`)
+
+![Detail Pesanan Admin MADTPEDIA](docs/screenshots/order-detail-admin.png)
+
+### Dashboard Monitoring 5 Status (`/admin`)
+
+![Dashboard Monitoring MADTPEDIA](docs/screenshots/admin-dashboard.png)
+
+### Daftar Pesanan Admin & Pagination (`/admin/orders`)
+
+![Daftar Pesanan Admin MADTPEDIA](docs/screenshots/admin-orders.png)
+
+### Manajemen Katalog Game & Produk (`/admin/catalog`)
+
+![Manajemen Katalog MADTPEDIA](docs/screenshots/admin-catalog.png)
 
 ## Pembagian kontribusi anggota
 
