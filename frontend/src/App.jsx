@@ -44,7 +44,12 @@ function AppShell() {
                 key={path}
                 path={path}
                 element={
-                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.14 }}>
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.14 }}
+                  >
                     <Component />
                   </motion.div>
                 }
@@ -57,8 +62,12 @@ function AppShell() {
       {!isBuyer && (
         <footer className="mt-10 border-t-2 border-[#111111] bg-[#111111] text-white">
           <div className="mx-auto flex max-w-[1440px] flex-col items-center justify-between gap-2 px-4 py-3.5 sm:flex-row sm:px-6 lg:px-8">
-            <p className="font-mono-tabular text-[11px] font-semibold text-[#D4D4D8] uppercase">MADTPEDIA ADMIN</p>
-            <p className="font-mono-tabular text-[11px] font-bold text-[#00CCFF] uppercase">© 2026 MADTPEDIA</p>
+            <p className="font-mono-tabular text-[11px] font-semibold text-[#D4D4D8] uppercase">
+              MADTPEDIA ADMIN
+            </p>
+            <p className="font-mono-tabular text-[11px] font-bold text-[#00CCFF] uppercase">
+              © 2026 MADTPEDIA
+            </p>
           </div>
         </footer>
       )}

@@ -23,18 +23,26 @@ export function downloadStaticQrisPoster(kodePesanan) {
   document.body.removeChild(link);
 }
 
-const escHtml = (v) => String(v ?? '-').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const escHtml = (v) =>
+  String(v ?? '-').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+  );
 
 export function downloadInvoicePdf(order) {
   if (!order) return;
   const statusLabel = STATUS_CONFIG[order.status]?.titleCase || order.status || '-';
-  const rows = (order.items || []).map((it) => `
+  const rows = (order.items || [])
+    .map(
+      (it) => `
     <tr>
       <td><strong>${escHtml(it.produk?.nama || '-')}</strong><br/><span class="muted">${escHtml(it.produk?.game?.nama || '')}</span></td>
       <td class="mono">${escHtml(it.gameUserId)}${it.gameZoneId ? ` (${escHtml(it.gameZoneId)})` : ''}</td>
       <td class="mono center">${Number(it.jumlah || 0)}x</td>
       <td class="mono right">${escHtml(formatRupiah(it.subtotal))}</td>
-    </tr>`).join('');
+    </tr>`
+    )
+    .join('');
   const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"/><title>Invoice-${escHtml(order.kodePesanan)}</title>
   <style>
     @page{size:A4;margin:16mm}*{box-sizing:border-box}body{font-family:system-ui,-apple-system,sans-serif;color:#111;margin:0;padding:24px;background:#fff}
@@ -98,7 +106,10 @@ export async function apiRequest(path, { body, headers, signal, ...rest } = {}) 
   let response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
-      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...headers,
+      },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal,
       ...rest,
@@ -110,7 +121,12 @@ export async function apiRequest(path, { body, headers, signal, ...rest } = {}) 
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
     const e = payload?.error || {};
-    throw new ApiError(response.status, e.code || `HTTP_${response.status}`, e.message || `Error ${response.status}`, e.details ?? null);
+    throw new ApiError(
+      response.status,
+      e.code || `HTTP_${response.status}`,
+      e.message || `Error ${response.status}`,
+      e.details ?? null
+    );
   }
   return payload;
 }
@@ -118,11 +134,16 @@ export async function apiRequest(path, { body, headers, signal, ...rest } = {}) 
 export const api = {
   getOptions: (signal) => apiRequest('/api/options', { signal }),
   getDashboardSummary: (f = {}, signal) =>
-    apiRequest(`/api/dashboard/summary${buildQuery({ search: f.search, status: f.status, gameId: f.gameId })}`, { signal }),
+    apiRequest(
+      `/api/dashboard/summary${buildQuery({ search: f.search, status: f.status, gameId: f.gameId })}`,
+      { signal }
+    ),
   getOrders: (p = {}, signal) => apiRequest(`/api/orders${buildQuery(p)}`, { signal }),
-  getOrderDetail: (idOrCode, signal) => apiRequest(`/api/orders/${encodeURIComponent(idOrCode)}`, { signal }),
+  getOrderDetail: (idOrCode, signal) =>
+    apiRequest(`/api/orders/${encodeURIComponent(idOrCode)}`, { signal }),
   createOrder: (body) => apiRequest('/api/orders', { method: 'POST', body }),
-  transitionOrderStatus: (id, body) => apiRequest(`/api/orders/${id}/status`, { method: 'PATCH', body }),
+  transitionOrderStatus: (id, body) =>
+    apiRequest(`/api/orders/${id}/status`, { method: 'PATCH', body }),
   deleteOrder: (id) => apiRequest(`/api/orders/${id}`, { method: 'DELETE' }),
   getGames: (p = {}, signal) => apiRequest(`/api/games${buildQuery(p)}`, { signal }),
   createGame: (body) => apiRequest('/api/games', { method: 'POST', body }),
@@ -274,23 +295,41 @@ export function getGameVisualMeta(game) {
   };
 }
 
-const rupiahFmt = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
+const rupiahFmt = new Intl.NumberFormat('id-ID', {
+  style: 'currency',
+  currency: 'IDR',
+  maximumFractionDigits: 0,
+});
 const numberFmt = new Intl.NumberFormat('id-ID');
-export const formatRupiah = (n) => (Number.isFinite(Number(n ?? 0)) ? rupiahFmt.format(Number(n ?? 0)) : 'Rp 0');
-export const formatNumber = (n) => (Number.isFinite(Number(n ?? 0)) ? numberFmt.format(Number(n ?? 0)) : '0');
+export const formatRupiah = (n) =>
+  Number.isFinite(Number(n ?? 0)) ? rupiahFmt.format(Number(n ?? 0)) : 'Rp 0';
+export const formatNumber = (n) =>
+  Number.isFinite(Number(n ?? 0)) ? numberFmt.format(Number(n ?? 0)) : '0';
 export const formatPaymentMethod = (code) => PAYMENT_LABELS[code] || code || '-';
 
 export function formatDateTime(iso) {
   const d = iso ? new Date(iso) : null;
   if (!d || Number.isNaN(d.getTime())) return '-';
-  return new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d);
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d);
 }
 
 export function formatCompactDateTime(iso) {
   const d = iso ? new Date(iso) : null;
   if (!d || Number.isNaN(d.getTime())) return '-';
   const day = new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short' }).format(d);
-  const time = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }).format(d).replace('.', ':');
+  const time = new Intl.DateTimeFormat('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+    .format(d)
+    .replace('.', ':');
   return `${day} · ${time}`;
 }
 
