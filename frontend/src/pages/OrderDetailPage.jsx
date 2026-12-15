@@ -535,7 +535,7 @@ export default function OrderDetailPage() {
                 <tbody className="divide-y divide-[#E4E4E7]">
                   {(order.items || []).map((item) => (
                     <tr key={item.id} className="bg-white">
-                      <td className="px-4 py-3"><div className="flex items-center gap-2.5"><GameLogo code={item.produk?.game?.kode} name={item.produk?.game?.nama} size="sm" shadow={false} /><div><p className="font-bold">{item.produk?.nama}</p><p className="text-[11px] text-[#52525B]">{item.produk?.game?.nama}</p></div></div></td>
+                      <td className="px-4 py-3"><div className="flex items-center gap-2.5"><GameLogo code={item.produk?.game?.kode} name={item.produk?.game?.nama} size="sm" shadow={false} /><div><p className="font-bold">{item.produk?.nama}</p><p className="font-mono-tabular text-[11px] text-[#52525B]">{item.produk?.game?.nama} · Stok kini: <strong className="text-[#0369A1]">{item.produk?.stok ?? '-'}</strong></p></div></div></td>
                       <td className="font-mono-tabular px-3 py-3 text-xs">{item.gameUserId}{item.gameZoneId ? ` (${item.gameZoneId})` : ''}</td>
                       <td className="font-mono-tabular px-3 py-3 text-center font-bold">{item.jumlah}</td>
                       <td className="font-mono-tabular px-4 py-3 text-right font-bold">{formatRupiah(item.subtotal)}</td>

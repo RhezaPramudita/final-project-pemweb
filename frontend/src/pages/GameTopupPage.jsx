@@ -117,7 +117,11 @@ export default function GameTopupPage() {
       .then((res) => {
         const list = res.data || [];
         setProducts(list);
-        setSelectedId((prev) => (prev && list.some((p) => p.id === prev) ? prev : list[0]?.id || null));
+        setSelectedId((prev) => (
+          prev && list.some((p) => p.id === prev && Number(p.stok ?? 0) > 0)
+            ? prev
+            : list.find((p) => Number(p.stok ?? 0) > 0)?.id || null
+        ));
         setQty(1);
       })
       .catch((err) => {
@@ -394,15 +398,17 @@ export default function GameTopupPage() {
                     <div role="radiogroup" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       {visibleProducts.map((p) => {
                         const sel = selectedId === p.id;
+                        const stok = Number(p.stok ?? 0);
+                        const outOfStock = stok <= 0;
                         return (
                           <button
-                            key={p.id} type="button" role="radio" aria-checked={sel}
+                            key={p.id} type="button" role="radio" aria-checked={sel} disabled={outOfStock}
                             onClick={() => {
                               setSelectedId(p.id);
                               setQty(1);
                               setError(null);
                             }}
-                            className={`flex min-h-[104px] flex-col justify-between rounded-[12px] border-2 p-3.5 text-left transition-all active:scale-[0.97] ${
+                            className={`flex min-h-[104px] flex-col justify-between rounded-[12px] border-2 p-3.5 text-left transition-all active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${
                               sel ? 'border-[#0369A1] bg-[#F0FBFF] shadow-[0_0_0_2px_rgba(0,204,255,0.45)]' : 'border-[#D4D4D8] bg-[#F7FAFF] hover:border-[#0369A1] hover:bg-white'
                             }`}
                           >
@@ -410,9 +416,20 @@ export default function GameTopupPage() {
                               <span className="text-[13.5px] font-bold">{p.nama}</span>
                               {sel && <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0369A1] text-white"><Check className="h-3 w-3" strokeWidth={2.5} /></span>}
                             </div>
-                            <div className="mt-3 flex items-center gap-2">
-                              <span className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] bg-[#0369A1] text-[#00CCFF]"><Gem className="h-4 w-4" /></span>
-                              <span className="font-mono-tabular text-[15px] font-extrabold text-[#0369A1]">{formatRupiah(p.harga)}</span>
+                            <div className="mt-3 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] bg-[#0369A1] text-[#00CCFF]"><Gem className="h-4 w-4" /></span>
+                                <span className="font-mono-tabular text-[15px] font-extrabold text-[#0369A1]">{formatRupiah(p.harga)}</span>
+                              </div>
+                              <span className={`font-mono-tabular rounded-[5px] px-1.5 py-0.5 text-[10px] font-bold ${
+                                outOfStock
+                                  ? 'bg-[#111111] text-white'
+                                  : stok <= 5
+                                    ? 'border border-[#0369A1]/40 bg-[#E0F2FE] text-[#0369A1]'
+                                    : 'text-[#52525B]'
+                              }`}>
+                                {outOfStock ? 'HABIS' : `Stok: ${stok}`}
+                              </span>
                             </div>
                           </button>
                         );
